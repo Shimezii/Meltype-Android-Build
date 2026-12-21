@@ -18,8 +18,17 @@
 - 短縮入力は「めあ=自分のアドレス」のように登録して普通の入力欄で「めあ」と打ちます。システムの自動入力や連絡先は読みません。パスワード・メール専用欄や学習禁止指定などでは追加候補と統計を停止します。通常の候補として確定するとスミレ本体の学習対象になる可能性があります。
 - 短縮語は端末内のアプリ専用領域に平文で保存します。試験用デバッグ APK のため機密情報や本物の認証情報は登録しないでください。確認には example.invalid を使います。履歴、ピン留め、ピン留め以外の保存期間は本体のクリップボード設定で管理します。
 - 高さ・幅は縦画面のローマ字配列の上書きです。個々のキーは本体の配列編集を利用してください。標準配置の英字キーでタップ学習を有効にすると、同じ向きで12回以上触れたキーの境界を最大10%補正します。特殊キーには移動しません。
-- タップ学習と統計は初期オフです。統計はキー別回数、打鍵数、削除回数、打鍵間の経過時間（1回最大3秒）です。削除率は誤字率と一致しません。色はキー別頻度を示します。座標の履歴や入力した文章を Lab 統計に保存しません。
+- タップ学習と統計は初期オフです。統計はキー別の打鍵回数、打鍵数、削除回数、打鍵間の経過時間（1回最大3秒）です。削除率は誤字率と一致しません。色はキー別頻度を示します。座標の履歴や入力した文章を Lab 統計に保存しません。
 - この版で変換速度・電池消費の実測はしていません。
+
+## 入力テストを再実行する
+
+1. [ブランチ](https://github.com/Shimezii/Meltype-Android-Build/tree/sumire-lab-v01)で build-request.txt に前回と異なる文字を入れ、同じブランチへコミットします。画面のブランチ名を確認してください。
+2. [Actions](https://github.com/Shimezii/Meltype-Android-Build/actions/workflows/lab01.yml) で両方のジョブが緑になったことを確認します。端末に入れるのは Sumire-Lab-0.1.apk だけです。emulator-only はテスト専用です。
+3. 同じテスト APK を再検証する場合だけ、実行ページの URL 末尾の数字を device/retest.txt に1行で入れて保存します。emulator-only の期限は1日です。
+4. 実機ではパスワードを入力せず、まずメモアプリで「くわ」から QWERTY を選択し、ai → 削除 → i の順に入力します。テスト後に日本語と英字の切り替え、横画面、アプリ間の移動も確かめます。
+
+テスト用の環境では Pixel 6 の画面サイズを使います。エミュレーターが物理キーボードを認識すると「あ」の横にキーボードボタンが出るため、最初にそれをタップしてから文字キーを操作します。キーの座標はテスト専用ビルドから取得します。実機用の APK に座標ログは含みません。
 
 ## 更新署名
 
@@ -35,8 +44,8 @@ bash docs/sign-local.sh /path/to/Sumire-Lab-0.1.apk
 
 ## 開発メモ
 
-- 作業ブランチは sumire-lab-v01。main の初版は独立しています。lab/ と .github/workflows/lab01.yml の変更を push するとワークフローが動きます。
+- 作業ブランチは sumire-lab-v01。main の初版は独立しています。lab/ 内のファイルまたは build-request.txt の変更を push すると、.github/workflows/lab01.yml が実行されます。通常は ARM64 と x86_64 の両方でビルドし、テスト端末で動作確認します。
 - apply.py は固定したソース上の変更位置が一意のときだけ適用します。更新時にはアンカー、候補の長さ、入力欄判定を再確認してください。
 - Words.java は辞書、Mel.cs / Export.cs / Detector.kt は判定、Lab.kt はセッション、LabActivity.kt は設定です。入力文字の確定は上流の IMEService に任せます。
-- テストは javac -d /tmp/lab lab/*.java と java -ea -cp /tmp/lab lab.sumire.Checks。smoke.py は使い捨てエミュレーター専用です。x86_64 にだけテスト用の配列指定とキー位置のログを追加します。
+- テストは javac -d /tmp/lab lab/*.java と java -ea -cp /tmp/lab lab.sumire.Checks。device/smoke.py と device/test.sh は使い捨てエミュレーター専用です。x86_64 にだけテスト用の配列指定とキー位置のログを追加します。
 - [スミレのソース](https://github.com/KazumaProject/JapaneseKeyboard/tree/cc691ca1e986e9be62674e8b87abe3be626df447) は MIT、[Meltype のソース](https://github.com/meltype/Meltype/tree/9ea8fd153f58577b640185d7281a11a988f687ce) は GPL-3.0-or-later です。統合用コードは GPL-3.0-or-later。上流の辞書・モデル等の個別の表示と条件も維持してください。ビルドに使用したリビジョン、モデル取得、SDK の指定はワークフローと各上流の Gradle にあります。
