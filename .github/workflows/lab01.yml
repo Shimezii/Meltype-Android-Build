@@ -2,7 +2,7 @@ name: Sumire Lab 0.1
 on:
   push:
     branches: [sumire-lab-v01]
-    paths: ['lab/**', '.github/workflows/lab01.yml']
+    paths: ['lab/**', 'build-request.txt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -111,6 +111,9 @@ jobs:
           name: emulator-only
           path: Sumire-Lab-0.1.apk
           retention-days: 1
+      - name: Build disposable editor
+        if: matrix.abi == 'x86_64'
+        run: bash device/editor.sh
       - name: Enable virtual device
         if: matrix.abi == 'x86_64'
         run: |
@@ -122,12 +125,12 @@ jobs:
         with:
           api-level: 35
           profile: pixel_6
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
           arch: x86_64
           disable-animations: true
           script: |
             adb install Sumire-Lab-0.1.apk
-            bash lab/device-test.sh
+            adb install editor.apk
+            bash device/test.sh
       - name: Diagnose emulator
         if: failure() && matrix.abi == 'x86_64'
         run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
