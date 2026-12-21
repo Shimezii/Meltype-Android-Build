@@ -1,0 +1,97 @@
+name: Sumire Lab 0.1
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['lab/**', '.github/workflows/lab01.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: KazumaProject/JapaneseKeyboard
+          ref: cc691ca1e986e9be62674e8b87abe3be626df447
+          path: sumire
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: meltype/Meltype
+          ref: 9ea8fd153f58577b640185d7281a11a988f687ce
+          path: mel
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Check predictions and apply integration
+        run: |
+          javac -d "$RUNNER_TEMP" lab/*.java
+          java -ea -cp "$RUNNER_TEMP" lab.sumire.Checks
+          python3 lab/apply.py sumire ${{ matrix.abi }}
+          git -C sumire diff --check
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - uses: android-actions/setup-android@v4
+      - name: Install tools
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1" "ndk;28.2.13676358"
+          sudo apt-get update -qq
+          sudo apt-get install -y zstd patchelf
+          python3 -m venv "$RUNNER_TEMP/models"
+          "$RUNNER_TEMP/models/bin/pip" install huggingface_hub
+          echo "$RUNNER_TEMP/models/bin" >> "$GITHUB_PATH"
+      - name: Compile Meltype detector
+        run: bash lab/native.sh ${{ matrix.abi }}
+      - name: Build full keyboard
+        working-directory: sumire
+        run: bash gradlew :app:assembleFullStandardDebug -PsplitApks --no-daemon --max-workers=1 --stacktrace
+      - name: Verify
+        run: |
+          cp sumire/app/build/outputs/apk/fullStandard/debug/*${{ matrix.abi }}*debug.apk Sumire-Lab-0.1.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/apksigner" verify --verbose Sumire-Lab-0.1.apk
+          "$bt/aapt" dump badging Sumire-Lab-0.1.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab01'" "$RUNNER_TEMP/info"
+          grep -F "native-code: '${{ matrix.abi }}'" "$RUNNER_TEMP/info"
+          unzip -l Sumire-Lab-0.1.apk > "$RUNNER_TEMP/files"
+          grep 'libMeltypeNative.so' "$RUNNER_TEMP/files"
+          sha256sum Sumire-Lab-0.1.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: build-${{ matrix.abi }}
+          path: Sumire-Lab-0.1.apk
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
+        if: matrix.abi == 'arm64-v8a'
+      - name: Enable virtual device
+        if: matrix.abi == 'x86_64'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: matrix.abi == 'x86_64'
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install Sumire-Lab-0.1.apk
+            python3 lab/smoke.py
+      - name: Diagnose emulator
+        if: failure() && matrix.abi == 'x86_64'
+        run: adb logcat -d -s AndroidRuntime:E || true

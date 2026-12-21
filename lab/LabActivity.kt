@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package lab.sumire
+
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.os.Bundle
+import android.text.InputFilter
+import android.view.View
+import android.view.WindowManager
+import android.widget.*
+import com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity
+
+class LabActivity: Activity() {
+    private val prefs by lazy { getSharedPreferences("lab01",MODE_PRIVATE) }
+    private lateinit var column:LinearLayout
+    private fun dp(i:Int)=(resources.displayMetrics.density*i).toInt()
+    private fun label(s:String,size:Float=15f)=TextView(this).also {
+        it.text=s; it.textSize=size; it.setTextColor(Color.rgb(31,45,69))
+        it.setPadding(0,dp(10),0,dp(6)); column.addView(it)
+    }
+    private fun toggle(id:String,title:String,default:Boolean) {
+        column.addView(android.widget.Switch(this).apply {
+            text=title; textSize=16f; minHeight=dp(50)
+            isChecked=prefs.getBoolean(id,default)
+            setOnCheckedChangeListener { _,v -> prefs.edit().putBoolean(id,v).apply() }
+        })
+    }
+    private fun button(title:String, action:()->Unit){
+        column.addView(Button(this).apply { text=title; setOnClickListener { action() } })
+    }
+    private fun slider(key:String,title:String,lo:Int,hi:Int,initial:Int) {
+        val caption=label(title)
+        val bar=SeekBar(this)
+        bar.max=hi-lo
+        bar.progress=prefs.getInt(key,initial).coerceIn(lo,hi)-lo
+        caption.text=title+"  "+(bar.progress+lo)
+        bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(b:SeekBar,v:Int,user:Boolean){
+                caption.text=title+"  "+(v+lo)
+                if(user)prefs.edit().putInt(key,v+lo).apply()
+            }
+            override fun onStartTrackingTouch(b:SeekBar){}
+            override fun onStopTrackingTouch(b:SeekBar){}
+        })
+        column.addView(bar)
+    }
+    override fun onCreate(savedInstanceState:Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE)
+        column=LinearLayout(this).apply{
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(18),dp(38),dp(18),dp(48))
+            isFocusableInTouchMode=true
+        }
+        setContentView(ScrollView(this).apply{
+            setBackgroundColor(Color.rgb(244,247,252))
+            addView(column)
+        })
+        label("Sumire Lab  0.1",26f)
+        label("設定変更後はキーボードを閉じて開き直してください。")
+        button("スミレの設定・配列・クリップボード") {
+            startActivity(Intent(this,MainActivity::class.java))
+        }
+        button("入力方法を切り替える"){
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
+        }
+        column.addView(EditText(this).apply {
+            hint="入力テスト  くわ → QWERTY"
+            isSaveEnabled=false
+            contentDescription="Lab input"
+        })
+        toggle("enabled","Lab 拡張を使う",true)
+        label("変換候補",21f)
+        label("先頭はスミレの候補です。英字や修正案はタップで選択できます。")
+        toggle("mel","Meltype で英字入力を判定",true)
+        toggle("dict","英語読み・短縮候補",true)
+        toggle("typo","登録語のタイプミス補正",true)
+        val status=label("Meltype の状態を確認中")
+        if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Mel.start()
+        fun updateStatus(attempt:Int) {
+            status.text="Meltype  "+when(Mel.state()){
+                2 -> "準備完了"
+                1 -> "読み込み中"
+                -1 -> "読み込み失敗。スミレのみで動作"
+                else -> "未起動"
+            }
+            if(attempt<10 && Mel.state()==1)status.postDelayed({updateStatus(attempt+1)},500)
+        }
+        updateStatus(0)
+        label("短縮入力",21f)
+        label("1行に「よみ=候補」を1組、最大100組。メールも登録できます。端末内に平文で保存されます。パスワードは登録しないでください。")
+        val codes=EditText(this).apply {
+            minLines=3
+            hint="めあ=me@example.com\nよろ=よろしくお願いします"
+            setText(prefs.getString("codes",""))
+            filters=arrayOf(InputFilter.LengthFilter(6000))
+            isSaveEnabled=false
+            inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        }
+        column.addView(codes)
+        button("短縮入力を保存"){
+            val rows=codes.text.lines().filter { it.isNotBlank() }
+            if(rows.size>100 || rows.any{!it.contains('=')||it.substringBefore('=').trim().length !in 1..48 || it.substringAfter('=').trim().length !in 1..240}){
+                codes.error="1行ずつ よみ=候補 の形式で入力してください"
+            }else{
+                prefs.edit().putString("codes",rows.joinToString("\n")).apply()
+                Toast.makeText(this,"保存しました",Toast.LENGTH_SHORT).show()
+            }
+        }
+        label("縦画面のローマ字配列",21f)
+        toggle("size","サイズを上書き",false)
+        slider("height","高さ（dp）",200,380,280)
+        slider("width","横幅（%）",75,100,100)
+        toggle("learn","タップ位置を学習して境界を補正",false)
+        label("同じキーを12回以上タップすると補正を開始します。移動量はキー幅・高さの10%までです。")
+        label("入力の統計",21f)
+        toggle("stats","打鍵数とキー別の回数を記録",false)
+        label("学習・統計は端末内だけで処理します。キーごとの頻度や平均位置から入力傾向が分かる場合があります。")
+        val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        column.addView(panel)
+        fun refresh(){
+            panel.removeAllViews()
+            val n=prefs.getInt("strokes",0)
+            val d=prefs.getInt("deletes",0)
+            val ms=prefs.getLong("active",0L)
+            panel.addView(TextView(this).apply{
+                text="打鍵 $n   削除 $d   削除率 "+(100L*d/maxOf(1,n+d))+"%\n連続入力中の概算 "+(if(ms>1000) (60000L*n/ms).toString() else "—")+" 打鍵/分"
+            })
+            val peak=('a'..'z').maxOf{prefs.getInt("heat$it",0)}.coerceAtLeast(1)
+            for(row in listOf("qwertyuiop","asdfghjkl","zxcvbnm")){
+                val line=LinearLayout(this)
+                for(c in row){
+                    val v=prefs.getInt("heat$c",0)
+                    line.addView(TextView(this).apply{
+                        text="$c\n$v"; gravity=17; textSize=12f
+                        setBackgroundColor(Color.argb(20+(150L*v/peak).toInt(),50,150,210))
+                    },LinearLayout.LayoutParams(0,dp(46),1f))
+                }
+                panel.addView(line)
+            }
+        }
+        refresh()
+        button("統計を更新"){refresh()}
+        button("タップ学習と統計を消去"){
+            val edit=prefs.edit()
+            prefs.all.keys.filter{it.startsWith("heat")||it.matches(Regex("k[0-9][a-z][xy]?"))||it in listOf("active","strokes","deletes")}.forEach{edit.remove(it)}
+            edit.apply(); refresh()
+        }
+    }
+}
