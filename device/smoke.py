@@ -35,6 +35,8 @@ for _ in range(4):
 print("Setup", [e.get("text") for e in ui().iter() if e.get("text")][:14], flush=True)
 tap(field())
 time.sleep(8)
+shell('input','tap','984','2170')
+time.sleep(2)
 keys={}
 for line in adb('logcat','-d','-s','LabTestKey:I','-v','raw').splitlines():
     if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
@@ -54,7 +56,7 @@ def shot():
     data=base64.b64encode(sp.check_output(["adb","exec-out","screencap","-p"])).decode()
     for i in range(0,len(data),3000):print('SNAP'+data[i:i+3000])
 shot()
-print("popup",shell('dumpsys','window','windows').split('Window #6')[1][:1800])
+print("popup",shell('dumpsys','window','windows').split('Window #6')[-1][:1800])
 print(shell('dumpsys','window','windows').split('InputMethod')[-1][:500])
 type_word('kuwa')
 for x in adb('logcat','-d','-v','raw').splitlines():
