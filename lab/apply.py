@@ -31,7 +31,7 @@ for name in ['Words.java','Mel.java','Lab.kt','LabActivity.kt']:
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab01"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
-replace(grad,'versionCode 990','versionCode 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
+replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
 replace(grad,'versionName "1.7.199"','versionName "0.1.0-lab"')
 manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.1').replace('@string/title_activity_main','Sumire Lab 0.1'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"

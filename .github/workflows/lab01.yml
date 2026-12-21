@@ -47,11 +47,17 @@ jobs:
       - uses: android-actions/setup-android@v4
       - name: Install tools
         run: |
-          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1" "ndk;28.2.13676358"
-          sudo apt-get update -qq
-          sudo apt-get install -y zstd patchelf
+          retry() {
+            for attempt in 1 2 3; do
+              if "$@"; then return 0; fi
+              sleep 10
+            done
+            return 1
+          }
+          retry sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1" "ndk;28.2.13676358"
+          command -v zstd || retry sudo apt-get install -y zstd
           python3 -m venv "$RUNNER_TEMP/models"
-          "$RUNNER_TEMP/models/bin/pip" install huggingface_hub
+          retry "$RUNNER_TEMP/models/bin/pip" install --retries 5 huggingface_hub
           echo "$RUNNER_TEMP/models/bin" >> "$GITHUB_PATH"
       - name: Compile Meltype detector
         run: bash lab/native.sh ${{ matrix.abi }}
@@ -77,6 +83,12 @@ jobs:
           retention-days: 7
           if-no-files-found: error
         if: matrix.abi == 'arm64-v8a'
+      - uses: actions/upload-artifact@v7
+        if: matrix.abi == 'x86_64'
+        with:
+          name: emulator-only
+          path: Sumire-Lab-0.1.apk
+          retention-days: 1
       - name: Enable virtual device
         if: matrix.abi == 'x86_64'
         run: |
@@ -91,7 +103,7 @@ jobs:
           disable-animations: true
           script: |
             adb install Sumire-Lab-0.1.apk
-            python3 lab/smoke.py
+            bash lab/device-test.sh
       - name: Diagnose emulator
         if: failure() && matrix.abi == 'x86_64'
-        run: adb logcat -d -s AndroidRuntime:E || true
+        run: timeout 8 adb logcat -d -s AndroidRuntime:E || true

@@ -12,7 +12,12 @@ def tap(node):
     x,y,r,b=map(int,re.findall(r'\d+',node.attrib['bounds']))
     shell('input','tap',str((x+r)//2),str((y+b)//2))
 def field():
-    return next(e for e in ui().iter() if e.get('content-desc')=='Lab input')
+    tree=ui()
+    for e in tree.iter():
+        if e.get('content-desc')=='Lab input' or e.get('class')=='android.widget.EditText':
+            return e
+    print(ET.tostring(tree, encoding='unicode')[:2500])
+    raise RuntimeError('Test field missing')
 pkg='com.kazumaproject.markdownhelperkeyboard.shimezii.lab01'
 ime=pkg+'/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService'
 shell('settings','put','secure','show_ime_with_hard_keyboard','1')
@@ -36,7 +41,9 @@ def type_word(word):
 type_word('kuwa')
 print('Composing',field().get('text'),flush=True)
 assert 'くわ' in field().get('text','')
-candidate=next(e for e in ui().iter() if e.get('text')=='QWERTY')
+tree=ui()
+print([e.get('text') for e in tree.iter() if e.get('text')][:45])
+candidate=next(e for e in tree.iter() if e.get('text')=='QWERTY' or e.get('content-desc')=='QWERTY')
 tap(candidate)
 time.sleep(1)
 assert 'QWERTY' in field().get('text','')
