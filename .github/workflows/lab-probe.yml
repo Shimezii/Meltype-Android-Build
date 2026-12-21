@@ -2,7 +2,7 @@ name: Lab device regression
 on:
   push:
     branches: [sumire-lab-v01]
-    paths: ['device/retest.txt']
+    paths: ['device/retest.txt', '.github/workflows/lab-probe.yml']
 permissions:
   actions: read
   contents: read
@@ -16,34 +16,12 @@ jobs:
           persist-credentials: false
       - id: source
         run: |
-          grep -Eq '^[0-9]+
-        with:
-          name: emulator-only
-          run-id: ${{ steps.source.outputs.run }}
-          github-token: ${{ github.token }}
-      - name: Build disposable text editor
-        run: bash device/editor.sh
-      - name: Enable virtual device
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_6
-          disable-animations: true
-          script: |
-            adb install Sumire-Lab-0.1.apk
-            adb install editor.apk
-            bash device/test.sh
- device/retest.txt
-          echo "run=$(cat device/retest.txt)" >> "$GITHUB_OUTPUT"
+          grep -Eq '^[0-9]+$' device/retest.txt
+          echo "run=$(head -1 device/retest.txt)" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v7
         with:
           name: emulator-only
-          run-id: 50852477534
+          run-id: ${{ steps.source.outputs.run }}
           github-token: ${{ github.token }}
       - name: Build disposable text editor
         run: bash device/editor.sh
