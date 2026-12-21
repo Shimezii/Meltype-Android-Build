@@ -1,0 +1,56 @@
+name: Sumire Full ARM64
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sumire.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: KazumaProject/JapaneseKeyboard
+          ref: cc691ca1e986e9be62674e8b87abe3be626df447
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - name: Install SDK and model tools
+        run: |
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "ndk;29.0.14206865" "cmake;3.22.1"
+          command -v zstd || sudo apt-get install -y zstd
+          python3 -m venv "$RUNNER_TEMP/models"
+          "$RUNNER_TEMP/models/bin/pip" install huggingface_hub
+          echo "$RUNNER_TEMP/models/bin" >> "$GITHUB_PATH"
+      - name: Separate from official Sumire
+        run: |
+          sed -i 's/applicationId "com.kazumaproject.markdownhelperkeyboard"/applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii"/' app/build.gradle
+          sed -i "s/include 'arm64-v8a', 'x86_64'/include 'arm64-v8a'/" app/build.gradle
+          sed -i -E 's#android:label="@string/(app_name|title_activity_main)"#android:label="Sumire Lab"#g' app/src/main/AndroidManifest.xml
+          git diff --check
+          git diff
+      - name: Build Full Debug
+        run: |
+          bash gradlew :app:assembleFullStandardDebug -PsplitApks --no-daemon --max-workers=1 --stacktrace
+      - name: Verify signature and application ID
+        run: |
+          cp app/build/outputs/apk/fullStandard/debug/*arm64-v8a*debug.apk Sumire-Lab.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          "$bt/apksigner" verify --verbose Sumire-Lab.apk
+          "$bt/aapt" dump badging Sumire-Lab.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii'" "$RUNNER_TEMP/info"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
+          sha256sum Sumire-Lab.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: Sumire-Lab.apk
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
