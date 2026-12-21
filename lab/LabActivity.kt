@@ -66,20 +66,20 @@ class LabActivity: Activity() {
             getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
         }
         column.addView(EditText(this).apply {
-            hint="入力テスト  くわ → QWERTY"
+            hint="ここで入力を試す"
             isSaveEnabled=false
             contentDescription="Lab input"
         })
         toggle("enabled","Lab 拡張を使う",true)
         label("変換候補",21f)
         label("先頭はスミレの候補です。英字や修正案はタップで選択できます。")
-        toggle("mel","Meltype で英字入力を判定",true)
+        toggle("mel","Meltype の判定辞書から英字を提案",true)
         toggle("dict","英語読み・短縮候補",true)
         toggle("typo","登録語のタイプミス補正",true)
         val status=label("Meltype の状態を確認中")
         if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Detector.start(this)
         fun updateStatus(attempt:Int) {
-            status.text="Meltype  "+when(Detector.state()){
+            status.text="Meltype 辞書  "+when(Detector.state()){
                 2 -> "準備完了"
                 1 -> "読み込み中"
                 -1 -> "読み込み失敗。スミレのみで動作"

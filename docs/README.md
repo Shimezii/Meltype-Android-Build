@@ -13,7 +13,7 @@
 ## 使い方と制約
 
 - スミレの先頭候補を残し、最大4件を追加します。追加候補はタップで確定します。Zenz の有効化、学習辞書、分類別辞書はスミレの設定で行います。Zenz のモデルや順位付け自体は変更していません。
-- Meltype の WordJudge が英字と判定した場合に入力した英字を候補にします。対象は連続する英字3〜24文字です。全文の日英混在変換や自動確定は行いません。入力の途中で削除・カーソル移動などを行うと連続判定が途切れる場合があります。
+- Meltype の WordJudge がビルド時に英字と判定した辞書の単語に一致した場合に入力した英字を候補にします。対象は連続する英字3〜24文字です。全文の日英混在変換や自動確定は行いません。入力の途中で削除・カーソル移動などを行うと連続判定が途切れる場合があります。
 - 英語読み・誤字補正は Words.java の小辞書で動作します。例は「くわ」「ぎっと」、andriod、gitjub、nihomgo。1文字の隣接ミス・挿入・脱落・隣り合う文字の入れ替えを探します。
 - 短縮入力は「めあ=自分のアドレス」のように登録して普通の入力欄で「めあ」と打ちます。システムの自動入力や連絡先は読みません。パスワード・メール専用欄や学習禁止指定などでは追加候補と統計を停止します。通常の候補として確定するとスミレ本体の学習対象になる可能性があります。
 - 短縮語は端末内のアプリ専用領域に平文で保存します。試験用デバッグ APK のため機密情報や本物の認証情報は登録しないでください。確認には example.invalid を使います。履歴、ピン留め、ピン留め以外の保存期間は本体のクリップボード設定で管理します。
@@ -37,6 +37,6 @@ bash docs/sign-local.sh /path/to/Sumire-Lab-0.1.apk
 
 - 作業ブランチは sumire-lab-v01。main の初版は独立しています。lab/ と .github/workflows/lab01.yml の変更を push するとワークフローが動きます。
 - apply.py は固定したソース上の変更位置が一意のときだけ適用します。更新時にはアンカー、候補の長さ、入力欄判定を再確認してください。
-- Words.java は辞書、Mel.cs / Bridge.cs / Mel.java は判定、Lab.kt はセッション、LabActivity.kt は設定です。入力文字の確定は上流の IMEService に任せます。
+- Words.java は辞書、Mel.cs / Export.cs / Detector.kt は判定、Lab.kt はセッション、LabActivity.kt は設定です。入力文字の確定は上流の IMEService に任せます。
 - テストは javac -d /tmp/lab lab/*.java と java -ea -cp /tmp/lab lab.sumire.Checks。smoke.py は使い捨てエミュレーター専用です。x86_64 にだけテスト用の配列指定とキー位置のログを追加します。
 - [スミレのソース](https://github.com/KazumaProject/JapaneseKeyboard/tree/cc691ca1e986e9be62674e8b87abe3be626df447) は MIT、[Meltype のソース](https://github.com/meltype/Meltype/tree/9ea8fd153f58577b640185d7281a11a988f687ce) は GPL-3.0-or-later です。統合用コードは GPL-3.0-or-later。上流の辞書・モデル等の個別の表示と条件も維持してください。ビルドに使用したリビジョン、モデル取得、SDK の指定はワークフローと各上流の Gradle にあります。

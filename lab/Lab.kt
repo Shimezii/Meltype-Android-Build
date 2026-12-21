@@ -8,18 +8,15 @@ import android.view.inputmethod.EditorInfo
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 
 /** One instance per IME. Raw letters are transient and scoped to one composition. */
-class Lab(private val context: Context, private val refresh: (String)->Unit) {
+class Lab(private val context: Context) {
     private val prefs by lazy { context.getSharedPreferences("lab01", Context.MODE_PRIVATE) }
     @Volatile private var allowed = false
     @Volatile private var trace = Pair("", "")
-    @Volatile private var englishTrace:Pair<String,String>?=null
-    private val main=android.os.Handler(android.os.Looper.getMainLooper())
     private var seconds = 0L
     private var last = 0L
 
     fun finish() {
         allowed = false
-        englishTrace=null
         trace = "" to ""
         last = 0
     }
@@ -50,24 +47,12 @@ class Lab(private val context: Context, private val refresh: (String)->Unit) {
             seconds=0L
         }
         val previous=trace
-        englishTrace=null
         trace=when {
             after.isEmpty() || after.length>48 -> "" to ""
             tap!=null && tap.lowercaseChar() in 'a'..'z' && before!=after &&
                 (before.isEmpty() || (previous.first==before && previous.second.length<48)) ->
                 after to ((if(before.isEmpty()) "" else previous.second)+tap)
             else -> "" to ""
-        }
-        val snapshot=trace
-        if(prefs.getBoolean("mel",true) && snapshot.second.length in 3..24) {
-            Detector.request(context.applicationContext,snapshot.second.lowercase()){ yes ->
-                if(yes)main.post {
-                    if(allowed && trace===snapshot){
-                        englishTrace=snapshot
-                        runCatching { refresh(snapshot.first) }
-                    }
-                }
-            }
         }
     }
     private fun increment(edit:SharedPreferences.Editor,key:String){
@@ -76,7 +61,7 @@ class Lab(private val context: Context, private val refresh: (String)->Unit) {
     fun enrich(input:String, base:List<Candidate>):List<Candidate> {
         if (!allowed || input.isBlank() || input.length>48 || base.isEmpty()) return base
         val raw=trace.takeIf { it.first==input }?.second.orEmpty()
-        val english=prefs.getBoolean("mel",true) && (trace===englishTrace)
+        val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val add=Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
             prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)
         if(add.isEmpty())return base

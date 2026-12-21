@@ -26,7 +26,7 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','Mel.java','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab01"')
@@ -34,10 +34,7 @@ replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
 replace(grad,'versionName "1.7.199"','versionName "0.1.0-lab"')
 manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.1').replace('@string/title_activity_main','Sumire Lab 0.1'))
-replace(manifest,'<activity-alias','''<provider android:name="lab.sumire.JudgeProvider"
-            android:authorities="${applicationId}.judge"
-            android:process=":judge" android:exported="false" />
-        <activity android:name="lab.sumire.LabActivity"
+replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
@@ -49,18 +46,7 @@ replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
-    private val labSession: lab.sumire.Lab by lazy { lab.sumire.Lab(this, ::refreshLabEnglish) }
-
-    private fun refreshLabEnglish(reading:String) {
-        if (!labSafe() || reading != currentCandidateStripInput || reading != inputString.value ||
-            !isInputViewActive || staleCandidatesAwaitingEditorBoundaryRefresh || isHenkan.get()) return
-        val next = labCandidates(reading, currentCandidateStripCandidates)
-        if (next != currentCandidateStripCandidates) {
-            currentCandidateStripCandidates = next
-            currentCandidateStripFullCandidates = labCandidates(reading, currentCandidateStripFullCandidates)
-            refreshCandidateStripContent()
-        }
-    }
+    private val labSession: lab.sumire.Lab by lazy { lab.sumire.Lab(this) }
     private fun labSafe() = !isPrivateMode && !currentInputType.isPassword() &&
         !suppressSuggestions && dictionaryInputConnection == null && !learningPausedForSession
 
@@ -140,3 +126,33 @@ if abi == 'x86_64':
                 android.util.Log.i("LabTestKey", "$letter ${pos[0]+child.width/2} ${pos[1]+child.height/2}")
             }
         }''')
+
+    after(ime,'customScreenCandidateResult.value = input to candidates\n        candidatePublishVersion++','''
+        val strip = mainLayoutBinding?.suggestionRecyclerView
+        strip?.postDelayed({
+            val index = suggestionAdapter?.suggestions?.indexOfFirst { it.string=="QWERTY" } ?: -1
+            if (index >= 0) {
+                val found=strip.findViewHolderForAdapterPosition(index)?.itemView
+                if (found!=null && found.isShown) {
+                    val pos=IntArray(2)
+                    found.getLocationOnScreen(pos)
+                    android.util.Log.i("LabTestKey","candidate ${pos[0]+found.width/2} ${pos[1]+found.height/2}")
+                }
+            }
+        },350L)
+''')
+    after(target/'LabActivity.kt','contentDescription="Lab input"','''
+            addTextChangedListener(object:android.text.TextWatcher{
+                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {}
+                override fun afterTextChanged(s:android.text.Editable?) {
+                    val stage=when(s.toString()){
+                        "くわ" -> 1
+                        "QWERTY" -> 2
+                        "QWERTYあい" -> 3
+                        else -> 0
+                    }
+                    android.util.Log.i("LabTestKey","stage $stage")
+                }
+            })
+''')
