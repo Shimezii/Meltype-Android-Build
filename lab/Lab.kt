@@ -43,6 +43,8 @@ class Lab(private val context: Context) {
             last=now
             val edit=prefs.edit()
             increment(edit,if(delete)"deletes" else "strokes")
+            val letter=tap?.lowercaseChar()
+            if(!delete && letter!=null && letter in 'a'..'z')increment(edit,"heat$letter")
             edit.putLong("active",prefs.getLong("active",0L)+seconds).apply()
             seconds=0L
         }
@@ -78,10 +80,9 @@ class Lab(private val context: Context) {
     fun sample(c:Char, x:Float, y:Float) {
         if(!allowed || c !in 'a'..'z' || !x.isFinite() || !y.isFinite())return
         val learn=prefs.getBoolean("learn",false)
-        if(!learn && !prefs.getBoolean("stats",false))return
+        if(!learn)return
         val k=prefix(c)
         val edit=prefs.edit()
-        if(prefs.getBoolean("stats",false))increment(edit,"heat$c")
         if(learn && kotlin.math.abs(x)<0.49f && kotlin.math.abs(y)<0.49f){
             val n=(prefs.getInt(k,0)+1).coerceIn(1,64)
             edit.putInt(k,n)

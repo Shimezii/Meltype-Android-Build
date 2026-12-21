@@ -75,7 +75,10 @@ replace(ime,'''handleQwertyKeyRelease(qwertyKey, tap, variations, GestureType.Ta
                         if (labSafe()) labSession.record(beforeLab, inputString.value, tap,
                             qwertyKey == QWERTYKey.QWERTYKeyDelete)
                     }''')
-after(ime,'''private fun applyMainQwertySessionConfig(qwertyView: QWERTYKeyboardView) {''','''
+after(ime,'''private fun configureQwertyView(
+        qwertyView: QWERTYKeyboardView,
+        mainView: MainLayoutBinding,
+    ) {''','''
         qwertyView.labSample = { c, x, y -> if (labSafe()) labSession.sample(c,x,y) }
         qwertyView.labOffset = { c -> if (labSafe()) labSession.offset(c) else null }
 ''')
@@ -106,13 +109,17 @@ replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
     }
 
     private fun originalButtonUnder(x: Int, y: Int): View? {''')
-after(q,'val avgWidth = if (widthCount > 0) widthSum / widthCount else 96f','''
-        runCatching {
-            val c = committedChar.lowercaseChar()
-            val center = centers.firstOrNull { it.first == c }
-            if (center != null && avgWidth > 0f)
-                labSample?.invoke(c,(touchX-center.second)/avgWidth,
-                    (touchY-center.third)/avgWidth)
+after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
+        if (!isCursorMode && geometry.isDefault && qwertyMode.value == QWERTYMode.Default &&
+            (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
+            runCatching {
+                val x = event.getX(event.actionIndex)
+                val y = event.getY(event.actionIndex)
+                val key = originalButtonUnder(x.toInt(),y.toInt()) as? QWERTYButton
+                val c = key?.glideKeyCharOrNull()
+                if (key != null && c != null && c in 'a'..'z' && key.width>0 && key.height>0)
+                    labSample?.invoke(c,(x-key.x)/key.width-0.5f,(y-key.y)/key.height-0.5f)
+            }
         }''')
 if abi == 'x86_64':
     # CI fixture only. Show the same screen keyboard on a fresh emulator.
