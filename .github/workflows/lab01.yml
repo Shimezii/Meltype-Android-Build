@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: [arm64-v8a, x86_64]
+        abi: ${{ fromJSON(contains(github.event.head_commit.message, '[arm-only]') && '["arm64-v8a"]' || '["arm64-v8a","x86_64"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -64,6 +64,22 @@ jobs:
       - name: Build full keyboard
         working-directory: sumire
         run: |
+          # Avoid the Hilt plugin marker when a runner cannot resolve it from Maven Central.
+          python3 - <<'PY'
+          from pathlib import Path
+          path=Path("settings.gradle")
+          source=path.read_text().replace("pluginManagement {",'''pluginManagement {
+              resolutionStrategy {
+                  eachPlugin {
+                      if (requested.id.id == "com.google.dagger.hilt.android" && requested.version != null) {
+                          useModule("com.google.dagger:hilt-android-gradle-plugin:" + requested.version)
+                      }
+                  }
+              }''')
+          source=source.replace("mavenCentral()", """mavenCentral()
+                  maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }""")
+          path.write_text(source)
+          PY
           for attempt in 1 2 3; do
             if bash gradlew :app:assembleFullStandardDebug -PsplitApks --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
             sleep 12
