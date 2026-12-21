@@ -25,6 +25,7 @@ shell('ime','enable',ime)
 shell('ime','set',ime)
 shell('am','start','-W','-n',pkg+'/lab.sumire.LabActivity')
 time.sleep(4)
+print("Setup", [e.get("text") for e in ui().iter() if e.get("text")][:14], flush=True)
 tap(field())
 time.sleep(8)
 keys={}

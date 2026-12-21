@@ -63,7 +63,12 @@ jobs:
         run: bash lab/native.sh ${{ matrix.abi }}
       - name: Build full keyboard
         working-directory: sumire
-        run: bash gradlew :app:assembleFullStandardDebug -PsplitApks --no-daemon --max-workers=1 --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            if bash gradlew :app:assembleFullStandardDebug -PsplitApks --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
+            sleep 12
+          done
+          exit 1
       - name: Verify
         run: |
           cp sumire/app/build/outputs/apk/fullStandard/debug/*${{ matrix.abi }}*debug.apk Sumire-Lab-0.1.apk
@@ -99,6 +104,7 @@ jobs:
         if: matrix.abi == 'x86_64'
         with:
           api-level: 35
+          profile: pixel_6
           arch: x86_64
           disable-animations: true
           script: |

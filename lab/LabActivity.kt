@@ -77,15 +77,15 @@ class LabActivity: Activity() {
         toggle("dict","英語読み・短縮候補",true)
         toggle("typo","登録語のタイプミス補正",true)
         val status=label("Meltype の状態を確認中")
-        if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Mel.start()
+        if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Detector.start(this)
         fun updateStatus(attempt:Int) {
-            status.text="Meltype  "+when(Mel.state()){
+            status.text="Meltype  "+when(Detector.state()){
                 2 -> "準備完了"
                 1 -> "読み込み中"
                 -1 -> "読み込み失敗。スミレのみで動作"
                 else -> "未起動"
             }
-            if(attempt<10 && Mel.state()==1)status.postDelayed({updateStatus(attempt+1)},500)
+            if(attempt<10 && Detector.state()==1)status.postDelayed({updateStatus(attempt+1)},500)
         }
         updateStatus(0)
         label("短縮入力",21f)

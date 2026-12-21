@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Meltype.CApi;
 public static class SumireBridge {
     // Packed ASCII avoids pinning Java objects or retaining Android references.
-    [UnmanagedCallersOnly(EntryPoint="Java_lab_sumire_Mel_judge")]
-    public static int Judge(nint env, nint clazz, long a, long b, long c) {
+    [UnmanagedCallersOnly(EntryPoint="sumire_word")]
+    public static int Judge(long a, long b, long c) {
         try {
             Span<char> letters = stackalloc char[24];
             int count = 0;
