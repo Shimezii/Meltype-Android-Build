@@ -48,7 +48,16 @@ def type_word(word):
     time.sleep(1)
 def events():
     return adb('logcat','-d','-s','LabTestKey:I','-v','raw')
-print(shell("dumpsys","input_method").split("mCurAttribute")[-1][:900])
+print([l for l in shell("dumpsys","window","windows").splitlines() if "Window #" in l or "mFrame=" in l][:30])
+import base64
+def shot():
+    data=base64.b64encode(sp.check_output(["adb","exec-out","screencap","-p"])).decode()
+    for i in range(0,len(data),3000):print('SNAP'+data[i:i+3000])
+shot()
+shell("input","keyevent","BACK")
+time.sleep(1)
+tap(field())
+time.sleep(3)
 print(shell('dumpsys','window','windows').split('InputMethod')[-1][:500])
 type_word('kuwa')
 for x in adb('logcat','-d','-v','raw').splitlines():
