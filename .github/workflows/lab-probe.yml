@@ -17,7 +17,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: emulator-only
-          run-id: 50841575778
+          run-id: 50847327754
           github-token: ${{ github.token }}
       - name: Enable virtual device
         run: |
@@ -32,7 +32,4 @@ jobs:
           disable-animations: true
           script: |
             adb install Sumire-Lab-0.1.apk
-            adb shell am start -W -n com.kazumaproject.markdownhelperkeyboard.shimezii.lab01/lab.sumire.LabActivity
-            sleep 5
-            adb logcat -d -b crash | head -70
-            adb logcat -d | grep -iE 'icu|NativeAOT|fatal|exception|system.globalization|abort message|DOTNET' | tail -40 || true
+            bash device/test.sh
