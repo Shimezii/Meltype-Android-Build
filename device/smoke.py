@@ -23,14 +23,14 @@ ime=pkg+'/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService'
 shell('settings','put','secure','show_ime_with_hard_keyboard','1')
 shell('ime','enable',ime)
 shell('ime','set',ime)
-shell('am','start','-W','-n',pkg+'/lab.sumire.LabActivity')
+shell('am','start','-W','-n','lab.editor/.Typing')
 time.sleep(8)
 for _ in range(4):
     t=ui()
     wait=next((e for e in t.iter() if e.get('text') in ('Wait','Close app','OK')),None)
     if wait is None: break
     tap(wait)
-    shell('am','start','-W','-n',pkg+'/lab.sumire.LabActivity')
+    shell('am','start','-W','-n','lab.editor/.Typing')
     time.sleep(2)
 print("Setup", [e.get("text") for e in ui().iter() if e.get("text")][:14], flush=True)
 tap(field())
@@ -43,7 +43,7 @@ for line in adb('logcat','-d','-s','LabTestKey:I','-v','raw').splitlines():
 print('Keys found',keys,flush=True)
 def type_word(word):
     for c in word:
-        shell('input','tap',*keys[c])
+        shell('input','swipe',*keys[c],*keys[c],'65')
         time.sleep(.42)
     time.sleep(1)
 def events():
@@ -54,10 +54,7 @@ def shot():
     data=base64.b64encode(sp.check_output(["adb","exec-out","screencap","-p"])).decode()
     for i in range(0,len(data),3000):print('SNAP'+data[i:i+3000])
 shot()
-shell("input","keyevent","BACK")
-time.sleep(1)
-tap(field())
-time.sleep(3)
+print("popup",shell('dumpsys','window','windows').split('Window #6')[1][:1800])
 print(shell('dumpsys','window','windows').split('InputMethod')[-1][:500])
 type_word('kuwa')
 for x in adb('logcat','-d','-v','raw').splitlines():
@@ -76,8 +73,8 @@ assert hits, 'No visible QWERTY suggestion'
 shell('input','tap',*hits[-1])
 time.sleep(1)
 print('Selected',field().get('text'),flush=True)
-assert 'stage 2' in events()
+assert 'QWERTY' in field().get('text','')
 type_word('ai')
 print('Continued',field().get('text'), events()[-250:],flush=True)
-assert 'stage 3' in events()
+assert 'あい' in field().get('text','')
 print('PASS QWERTY → くわ → QWERTY → あい')

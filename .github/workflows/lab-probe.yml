@@ -19,6 +19,8 @@ jobs:
           name: emulator-only
           run-id: 50852477534
           github-token: ${{ github.token }}
+      - name: Build disposable text editor
+        run: bash device/editor.sh
       - name: Enable virtual device
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -32,4 +34,5 @@ jobs:
           disable-animations: true
           script: |
             adb install Sumire-Lab-0.1.apk
+            adb install editor.apk
             bash device/test.sh
