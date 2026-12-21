@@ -1,0 +1,88 @@
+name: Build Meltype Android
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Meltype version"
+        required: true
+        default: "v1.9.0-pre.1"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Download Meltype
+        uses: actions/checkout@v7
+        with:
+          repository: meltype/Meltype
+          ref: ${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Validate Gradle
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y \
+            patchelf curl git python3 build-essential
+          sdkmanager 'ndk;28.2.13676358'
+          df -h
+
+      - name: Build Mozc
+        run: |
+          bash android/tools/build-mozc.sh
+
+      - name: Build Meltype Core
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358"
+          bash android/tools/build-meltype-native.sh
+
+      - name: Build Android APK
+        working-directory: android
+        env:
+          MELTYPE_VERSION_NAME: ${{ inputs.version }}
+          MELTYPE_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Prepare APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk Meltype.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          path: Meltype.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
