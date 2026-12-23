@@ -2,7 +2,7 @@ name: Verify in-place updates
 on:
   push:
     branches: [sumire-lab-v01]
-    paths: ['sign/**','device/migrate.sh','.github/workflows/update-test.yml']
+    paths: ['sign/**','device/migrate.sh','device/from01.sh','.github/workflows/update-test.yml']
 permissions:
   contents: read
 jobs:
@@ -20,9 +20,10 @@ jobs:
           test -f "$sdk" || sdkmanager 'platforms;android-35'
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           export SUMIRE_SIGNING_KEY=$(node -e "const fs=require('fs');eval(fs.readFileSync('sign/key.html','utf8').split('<script>')[1].split('const el=')[0]+'generate().then(console.log)')")
-          for i in 1 2 3; do
+          for i in 1 2 3 4; do
             pkg=com.kazumaproject.markdownhelperkeyboard.shimezii.lab
             if [ "$i" = 1 ]; then pkg=${pkg}02; fi
+            if [ "$i" = 4 ]; then pkg=${pkg}01; fi
             mkdir "$i"
             /usr/bin/python3 sign/material.py "$i"
             cat > AndroidManifest.xml <<XML
