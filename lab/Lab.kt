@@ -35,6 +35,18 @@ class Lab(private val context: Context) {
         if (prefs.getBoolean("mel",true)) Detector.start(context)
     }
 
+    /** Preserve the original reading until a complete term matches. Never commit. */
+    fun preview(text:String, kana:String):String {
+        if(!allowed || !prefs.getBoolean("autoLatin",true) || text.isEmpty() || text.length>48)return kana
+        val previous=trace
+        val prefix=text.dropLast(1)
+        val typed=when {
+            prefix==previous.first -> previous.second+text.last()
+            else -> text
+        }
+        return Words.display(kana,typed)
+    }
+
     fun record(before:String, after:String, tap:Char?, delete:Boolean) {
         if (!allowed) return
         if (prefs.getBoolean("stats",false) && (tap!=null || delete)) {

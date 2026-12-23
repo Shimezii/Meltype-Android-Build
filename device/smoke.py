@@ -18,7 +18,7 @@ def field():
             return e
     print(ET.tostring(tree, encoding='unicode')[:2500])
     raise RuntimeError('Test field missing')
-pkg='com.kazumaproject.markdownhelperkeyboard.shimezii.lab01'
+pkg='com.kazumaproject.markdownhelperkeyboard.shimezii.lab02'
 ime=pkg+'/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService'
 shell('settings','put','secure','show_ime_with_hard_keyboard','1')
 shell('ime','enable',ime)
@@ -76,3 +76,17 @@ assert edited=='QWERTYあ'
 type_word('i')
 assert field().get('text')=='QWERTYあい'
 print('PASS delete and retype')
+
+# Start a new composition in a fresh instance of the disposable editor.
+shell("am","force-stop","lab.editor")
+shell("am","start","-W","-n","lab.editor/.Typing")
+time.sleep(2)
+tap(field())
+time.sleep(3)
+if 'PopupWindow:' in shell('dumpsys','window','windows'):
+    shell('input','tap','984','2170')
+    time.sleep(2)
+type_word('ssd')
+text=field().get('text')
+print('SSD preview',text,flush=True)
+assert text=='SSD',text

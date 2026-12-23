@@ -1,4 +1,4 @@
-name: Sumire Lab 0.1
+name: Sumire Lab 0.2
 on:
   push:
     branches: [sumire-lab-v01]
@@ -87,20 +87,20 @@ jobs:
           exit 1
       - name: Verify
         run: |
-          cp sumire/app/build/outputs/apk/fullStandard/debug/*${{ matrix.abi }}*debug.apk Sumire-Lab-0.1.apk
+          cp sumire/app/build/outputs/apk/fullStandard/debug/*${{ matrix.abi }}*debug.apk Sumire-Lab-0.2.apk
           bt="$ANDROID_HOME/build-tools/36.0.0"
-          "$bt/apksigner" verify --verbose Sumire-Lab-0.1.apk
-          "$bt/aapt" dump badging Sumire-Lab-0.1.apk > "$RUNNER_TEMP/info"
-          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab01'" "$RUNNER_TEMP/info"
+          "$bt/apksigner" verify --verbose Sumire-Lab-0.2.apk
+          "$bt/aapt" dump badging Sumire-Lab-0.2.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab02'" "$RUNNER_TEMP/info"
           grep -F "native-code: '${{ matrix.abi }}'" "$RUNNER_TEMP/info"
-          unzip -l Sumire-Lab-0.1.apk > "$RUNNER_TEMP/files"
+          unzip -l Sumire-Lab-0.2.apk > "$RUNNER_TEMP/files"
           if grep -q 'libMeltypeNative.so' "$RUNNER_TEMP/files"; then exit 1; fi
           grep 'assets/lab/english.txt' "$RUNNER_TEMP/files"
-          sha256sum Sumire-Lab-0.1.apk >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Sumire-Lab-0.2.apk >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: build-${{ matrix.abi }}
-          path: Sumire-Lab-0.1.apk
+          path: Sumire-Lab-0.2.apk
           archive: false
           retention-days: 7
           if-no-files-found: error
@@ -109,7 +109,7 @@ jobs:
         if: matrix.abi == 'x86_64'
         with:
           name: emulator-only
-          path: Sumire-Lab-0.1.apk
+          path: Sumire-Lab-0.2.apk
           retention-days: 1
       - name: Build disposable editor
         if: matrix.abi == 'x86_64'
@@ -128,7 +128,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install Sumire-Lab-0.1.apk
+            adb install Sumire-Lab-0.2.apk
             adb install editor.apk
             bash device/test.sh
       - name: Diagnose emulator

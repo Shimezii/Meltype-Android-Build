@@ -29,6 +29,25 @@ public final class Words {
             String[] p=row.split(" "); latin.put(p[0],p[1]);
         }
     }
+    // Only replace a whole composition for known, unambiguous technical spellings.
+    private static final Map<String,String> exact = new HashMap<>();
+    static {
+        for (String spelling : ("SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google YouTube Windows iPhone iPad").split(" "))
+            exact.put(spelling.toLowerCase(Locale.ROOT),spelling);
+        // Words such as "sata", "ram", "iso" and "rom" also start ordinary Japanese readings.
+    }
+
+    public static String display(String input,String typed) {
+        String key=normalize(typed);
+        String word=exact.get(key);
+        if(word!=null && (key.matches("[a-z]{3,24}") && (!key.matches(".*[aeiou].*") ||
+            key.matches("cpu|gpu|usb|hdmi|nvme|pcie|jpeg|qwerty|cfexpress|github|android|chatgpt|photoshop|lightroom|gboard|meltype|nvidia|bluetooth|google|youtube|windows|iphone|ipad"))))return word;
+        // A doubled consonant can already have become small tsu before a Japanese suffix.
+        String normalized=normalize(input);
+        if(normalized.endsWith("っsd"))return input.substring(0,input.length()-3)+"SSD";
+        return input;
+    }
+
     static boolean near(char a,char b){
         String rows="qwertyuiopasdfghjklzxcvbnm";
         int i=rows.indexOf(a),j=rows.indexOf(b);
@@ -62,6 +81,15 @@ public final class Words {
             if(!code.isEmpty()&&(code.equals(kana)||code.equals(key)))found.add(line.substring(at+1).trim());
         }
         if(dictionary){
+            if (key.equals("cfexpress") || key.equals("cf") || key.equals("cfa") || key.equals("cfb")
+                || kana.equals("cfえくすぷれす") || kana.equals("cふぇくすぷれす")
+                || kana.equals("しーえふえくすぷれす") || kana.equals("しーえふ")){
+                if(!key.equals("cfb"))found.add("CFexpress Type A");
+                if(!key.equals("cfa"))found.add("CFexpress Type B");
+                found.add("CFexpress");
+            }
+            if(exact.containsKey(key))found.add(exact.get(key));
+            if(key.matches("[bcdfghjklmnpqrstvwxyz]{3,8}"))found.add(key.toUpperCase(Locale.ROOT));
             if(kana.length()>=2)readings.forEach((k,v)->{if(k.startsWith(kana))found.add(v);});
             if(key.length()>=3)latin.forEach((k,v)->{if(k.startsWith(key))found.add(v);});
         }

@@ -9,6 +9,15 @@ public class Checks {
         assert Words.suggest("あ","weather","",false,false,true).contains("weather");
         assert Words.suggest("","email","email=private",true,true,true).isEmpty();
         assert !Words.oneEdit("abzz","abcd");
-        System.out.println("16 prediction checks passed");
+        assert Words.display("っｓｄ","ssd").equals("SSD");
+        assert Words.display("っｓｄ","ｓｓｄ").equals("SSD");
+        assert Words.display("このっｓｄ","konossd").equals("このSSD");
+        assert Words.display("きって","kitte").equals("きって");
+        assert Words.display("いそ","iso").equals("いそ");
+        assert Words.display("しーぴーゆー","cpu").equals("CPU");
+        assert Words.display("ｃふぇｘｐれっｓ","cfexpress").equals("CFexpress");
+        assert Words.suggest("ｃふぇくすぷれす","","",true,false,false).contains("CFexpress Type A");
+        assert Words.suggest("CFexpress","cfexpress","",true,false,false).contains("CFexpress Type B");
+        System.out.println("25 checks passed");
     }
 }

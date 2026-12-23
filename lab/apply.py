@@ -29,11 +29,11 @@ target.mkdir(parents=True,exist_ok=True)
 for name in ['Words.java','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
-        'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab01"')
+        'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab02"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.1.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.1').replace('@string/title_activity_main','Sumire Lab 0.1'))
+replace(grad,'versionName "1.7.199"','versionName "0.2.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.2').replace('@string/title_activity_main','Sumire Lab 0.2'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
@@ -42,7 +42,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.1</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.2</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -163,3 +163,13 @@ if abi == 'x86_64':
                 }
             })
 ''')
+
+replace(ime,'''private fun convertScreenQwerty(converter: RomajiKanaConverter, text: String): String =
+        if (isDefaultRomajiHenkanMap) converter.convertQWERTYZenkaku(text)
+        else customRomajiScreenConverter?.convert(text) ?: text''','''private fun convertScreenQwerty(converter: RomajiKanaConverter, text: String): String {
+        if (!isDefaultRomajiHenkanMap) return customRomajiScreenConverter?.convert(text) ?: text
+        val kana = converter.convertQWERTYZenkaku(text)
+        return runCatching {
+            if (labSafe() && stringInTail.get().isEmpty()) labSession.preview(text,kana) else kana
+        }.getOrDefault(kana)
+    }''')
