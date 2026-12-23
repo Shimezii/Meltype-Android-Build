@@ -1,0 +1,42 @@
+name: Verify versioned APK names on 0.6
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/versioned06.yml']
+permissions:
+  contents: read
+jobs:
+  name:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: sign
+      - name: Verify existing release and derive versioned name
+        run: |
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/sumire-lab-v0.6"
+          curl --fail --location --max-time 100 --retry 3 "$url/Sumire-Lab-Update.apk" -o Sumire-Lab-Update.apk
+          curl --fail --location --max-time 50 --retry 3 "$url/SHA256SUMS.txt" -o SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify --print-certs Sumire-Lab-Update.apk > verified.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' verified.txt
+          "$bt/aapt" dump badging Sumire-Lab-Update.apk > info.txt
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'" info.txt
+          apk_name=$(python3 sign/apk-name.py info.txt)
+          test "$apk_name" = Sumire-Lab-0.6.0.apk
+          cp Sumire-Lab-Update.apk "$apk_name"
+      - name: Add versioned asset without changing existing URL
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release upload sumire-lab-v0.6 Sumire-Lab-0.6.0.apk --repo "$GITHUB_REPOSITORY"
+          curl --fail --location --max-time 100 --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/sumire-lab-v0.6/Sumire-Lab-0.6.0.apk" -o downloaded.apk
+          cmp Sumire-Lab-Update.apk downloaded.apk

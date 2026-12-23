@@ -24,7 +24,7 @@
 ## 入力テストを再実行する
 
 1. [ブランチ](https://github.com/Shimezii/Meltype-Android-Build/tree/sumire-lab-v01)で build-request.txt に前回と異なる文字を入れ、同じブランチへコミットします。画面のブランチ名を確認してください。
-2. [Actions](https://github.com/Shimezii/Meltype-Android-Build/actions/workflows/lab01.yml) でビルドと publishが緑になったことを確認します。端末に入れるのは Sumire-Lab-Update.apk だけです。emulator-only はテスト専用です。
+2. [Actions](https://github.com/Shimezii/Meltype-Android-Build/actions/workflows/lab01.yml) でビルドと publishが緑になったことを確認します。端末に入れるのは GitHub Releases の Sumire-Lab-バージョン番号.apk だけです。emulator-only はテスト専用です。
 3. 同じテスト APK を再検証する場合だけ、実行ページの URL 末尾の数字を device/retest.txt に1行で入れて保存します。emulator-only の期限は1日です。
 4. 実機ではパスワードを入力せず、まずメモアプリで「くわ」から QWERTY を選択し、ai → 削除 → i の順に入力します。テスト後に日本語と英字の切り替え、横画面、アプリ間の移動も確かめます。
 
@@ -36,7 +36,7 @@
 
 1. [key.html](https://github.com/Shimezii/Meltype-Android-Build/raw/refs/heads/sumire-lab-v01/sign/key.html) をダウンロードし、Chrome または PC のブラウザで開きます。ネット接続は不要です。「初回の鍵を作る」→「コピー」。鍵はパスワード管理アプリに保管してください。
 2. [Actions の Secret 登録](https://github.com/Shimezii/Meltype-Android-Build/settings/secrets/actions/new)で Name に SUMIRE_SIGNING_KEY、Secret にコピーした内容を入れて Add secret を押します。チャット、リポジトリのファイル、Variables には貼らないでください。クリップボード履歴も消してください。リポジトリの書き込み権限とワークフローの変更には注意してください。
-3. [ビルド開始](https://github.com/Shimezii/Meltype-Android-Build/edit/sumire-lab-v01/build-request.txt) で数字を変えて同じブランチにコミットします。publish 成功後に Sumire-Lab-Update.apk のみをインストール。internal-only と emulator-only はインストール禁止です。
+3. [ビルド開始](https://github.com/Shimezii/Meltype-Android-Build/edit/sumire-lab-v01/build-request.txt) で数字を変えて同じブランチにコミットします。direct-apk 成功後に GitHub Releases の Sumire-Lab-バージョン番号.apk のみをインストール。internal-only と emulator-only はインストール禁止です。
 4. 0.1 / 0.2 の設定を移す場合、初回のインストール直後は「完了」を選び、まだ新アプリを開かずに次の手順を実行します。旧版を削除しないでください。
 
 ### 初回の設定コピー
@@ -50,7 +50,7 @@ Preferences copied が出たら新しいキーボードを有効にし、配列�
 
 ### 以降の更新
 
-同じ鍵を保持し、同じブランチの新しい Sumire-Lab-Update.apk を開き「更新」を選びます。削除やデータ消去は不要です。「インストール」や署名エラーが出たら旧版を削除せず、実行概要の証明書 SHA-256 とアプリ ID を確認してください。固定 ID は com.kazumaproject.markdownhelperkeyboard.shimezii.lab です。内部設定名 lab01、証明書の生成条件、ワークフローの連番を維持します。試験版のデバッグ属性は残ります。
+同じ鍵を保持し、同じブランチの新しい Sumire-Lab-バージョン番号.apk を開き「更新」を選びます。削除やデータ消去は不要です。「インストール」や署名エラーが出たら旧版を削除せず、実行概要の証明書 SHA-256 とアプリ ID を確認してください。固定 ID は com.kazumaproject.markdownhelperkeyboard.shimezii.lab です。内部設定名 lab01、証明書の生成条件、ワークフローの連番を維持します。試験版のデバッグ属性は残ります。
 
 ## 開発メモ
 
