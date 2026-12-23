@@ -12,6 +12,27 @@ public class Checks {
         for(int type:new int[]{0,2,0x12,0x81,0x91,0xe1,0x80081,0x80091,0x800e1,0xb1,0xc1})
             assert EditorPolicy.classify(type,0)==EditorPolicy.Mode.OFF : type;
         assert Words.dictionaryRaw("ｇまいｌ").equals("gmail");
+        assert Words.dictionaryRaw("おうｔぉおｋ").equals("outlook");
+        assert Words.dictionaryRaw("ねｔｆぃｘ").equals("netflix");
+        assert Words.dictionaryRaw("っｓｄ").equals("ssd");
+        assert Words.literalCandidates("おうｔぉおｋ","outlook",false).containsAll(java.util.List.of("outlook","Outlook"));
+        assert Words.literalCandidates("まなかな","manakana",true).contains("manakana");
+        assert Words.literalCandidates("まなかな","manakana",false).isEmpty();
+        assert Words.literalCandidates("おうｔぉおｋ","unrelated",false).isEmpty();
+        RawKeys keys=new RawKeys();
+        String[] stages={"お","おう","おうｔ","おうｔｌ","おうｔぉ","おうｔぉお","おうｔぉおｋ"};
+        String before="";
+        for(int i=0;i<stages.length;i++){
+            keys.record(before,stages[i],"outlook".charAt(i),false);
+            before=stages[i];
+        }
+        assert keys.forInput(before).equals("outlook");
+        assert keys.forInput("別の入力").isEmpty();
+        keys.record(before,"おうｔぉお",null,true);
+        assert keys.forInput("おうｔぉお").isEmpty();
+        keys.record("","か",'c',false);
+        keys.clear();
+        assert keys.forInput("か").isEmpty();
         assert Words.dictionaryRaw("ＧＭＡＩＬ").equals("gmail");
         assert Words.dictionaryRaw("そｆｔｗ").equals("softw");
         assert Words.dictionaryRaw("あい").isEmpty();

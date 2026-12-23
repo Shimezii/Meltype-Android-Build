@@ -12,7 +12,7 @@ public final class Words {
             "QWERTY くわーてぃ くわーてぃー くうぇるてぃ くぉーてぃ くわてぃ",
             "Android あんどろいど","GitHub ぎっとはぶ","ChatGPT ちゃっとじーぴーてぃー ちゃっとじーぴーてぃ",
             "Lightroom らいとるーむ","Photoshop ふぉとしょっぷ","NVIDIA えぬびでぃあ",
-            "Google ぐーぐる","Gmail じーめーる ぐーぐるめーる","Gboard じーぼーど","Meltype めるたいぷ","Sumire すみれ",
+            "Google ぐーぐる","Outlook あうとるっく","Gmail じーめーる ぐーぐるめーる","Gboard じーぼーど","Meltype めるたいぷ","Sumire すみれ",
             "Illustrator いらすとれーたー","After Effects あふたーえふぇくつ",
             "Adobe あどび","Windows うぃんどうず","YouTube ゆーちゅーぶ",
             "Gemini じぇみに","HyperOS はいぱーおーえす","POCO ぽこ","Xiaomi しゃおみ",
@@ -32,7 +32,7 @@ public final class Words {
     // Only replace a whole composition for known, unambiguous technical spellings.
     private static final Map<String,String> exact = new HashMap<>();
     static {
-        for (String spelling : ("AI API UI UX URL SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
+        for (String spelling : ("AI API UI UX URL SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google Outlook Gmail YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
             exact.put(spelling.toLowerCase(Locale.ROOT),spelling);
         // Words such as "sata", "ram", "iso" and "rom" also start ordinary Japanese readings.
     }
@@ -96,14 +96,24 @@ public final class Words {
         String kana="あいうえおかきくけこがぎぐげごさしすせそざじずぜぞたちつてとだぢづでどなにぬねのはひふへほばびぶべぼぱぴぷぺぽまみむめもやゆよらりるれろわをん";
         String[] roman="a i u e o ka ki ku ke ko ga gi gu ge go sa si su se so za zi zu ze zo ta ti tu te to da di du de do na ni nu ne no ha hi hu he ho ba bi bu be bo pa pi pu pe po ma mi mu me mo ya yu yo ra ri ru re ro wa wo n".split(" ");
         for(int i=0;i<kana.length();i++)BASIC_ROMAJI.put(kana.charAt(i),roman[i]);
+        String small="ぁぃぅぇぉゃゅょゎ";
+        String[] smallRoman={"la","li","lu","le","lo","lya","lyu","lyo","lwa"};
+        for(int i=0;i<small.length();i++)BASIC_ROMAJI.put(small.charAt(i),smallRoman[i]);
     }
     public static String recoverMixed(String input){
         String s=normalize(input);
         if(s.length()<3||s.length()>24)return "";
         boolean ascii=false,kana=false;
         StringBuilder out=new StringBuilder();
-        for(char c:s.toCharArray()){
-            if(c>='a'&&c<='z'){ascii=true;out.append(c);}
+        for(int i=0;i<s.length();i++){
+            char c=s.charAt(i);
+            if(c=='っ' && i+1<s.length()){
+                char next=s.charAt(i+1);
+                String r=BASIC_ROMAJI.get(next);
+                char first=r==null?next:r.charAt(0);
+                if(first<'a'||first>'z'||"aeioun".indexOf(first)>=0)return "";
+                kana=true;out.append(first);
+            }else if(c>='a'&&c<='z'){ascii=true;out.append(c);}
             else{
                 String r=BASIC_ROMAJI.get(c);
                 if(r==null)return "";
@@ -118,6 +128,17 @@ public final class Words {
         String normalized=normalize(input);
         if(normalized.matches("[a-z]{3,24}"))return normalized;
         return recoverMixed(input);
+    }
+    /** Literal key spelling is a selectable candidate, even for unknown words.
+     * Never automatically replace an ambiguous Japanese reading with this spelling. */
+    public static List<String> literalCandidates(String input,String raw,boolean exactTrace){
+        String key=normalize(raw);
+        if(!key.matches("[a-z]{2,48}"))return Collections.emptyList();
+        if(!exactTrace && !key.equals(dictionaryRaw(input)))return Collections.emptyList();
+        LinkedHashSet<String> out=new LinkedHashSet<>();
+        out.add(canonical(key));out.add(key);
+        out.remove(input);
+        return new ArrayList<>(out);
     }
     public static List<String> suggest(String input,String raw,String custom,boolean dictionary,boolean typo,boolean english){
         if(input.isEmpty()||input.length()>48)return Collections.emptyList();

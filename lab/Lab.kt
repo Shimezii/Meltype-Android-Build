@@ -13,6 +13,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     @Volatile private var statelessAllowed = false
     @Volatile private var trace = Pair("", "")
     private val memory=PreferenceMemory(context)
+    private val readOnlyKeys=RawKeys()
     private var previousWord=""
     private var selection:Pair<String,String>?=null
     private var selectionContext=""
@@ -43,6 +44,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val preceding=selectionContext
         val raw=selectionRaw
         endSelection()
+        readOnlyKeys.clear()
         if(!success || text==null){previousWord="";return}
         if(learningOn() && canLearn && pending!=null && text==pending.second){
             memory.learn(pending.first,pending.second,preceding)
@@ -83,6 +85,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         allowed = false
         statelessAllowed = false
         trace = "" to ""
+        readOnlyKeys.clear()
         last = 0
     }
 
@@ -127,6 +130,11 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         if(n<Long.MAX_VALUE) prefs.edit().putLong(field,n+1).apply()
     }
 
+    fun recordReadOnly(before:String,after:String,tap:Char?,delete:Boolean){
+        if(!statelessAllowed || !prefs.getBoolean("enabled",true)){readOnlyKeys.clear();return}
+        readOnlyKeys.record(before,after,tap,delete)
+        if(after.isNotEmpty() && readOnlyKeys.forInput(after).isNotEmpty())refresh(after)
+    }
     fun record(before:String, after:String, tap:Char?, delete:Boolean) {
         if (!allowed) return
         if (prefs.getBoolean("stats",false) && (tap!=null || delete)) {
@@ -203,22 +211,25 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val englishMore=if((prefs.getBoolean("englishPredict",true)||prefs.getBoolean("englishTypos",true)) && raw.length>=4 && (Words.normalize(input).any { it in 'a'..'z' } || english || core!=null)){
             Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
         }else emptyList()
+        val literal=if(prefs.getBoolean("mel",true))Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
         val standard=if(base.isEmpty())emptyList() else (listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+englishMore.take(3)).filter { it!=input }.distinct().take(7)
-        val add=(personal+standard).filter { it!=input }.distinct().take(10)
+            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+literal+englishMore.take(3)).filter { it!=input }.distinct().take(11)
+        val add=(personal.take(3)+standard).filter { it!=input }.distinct().take(14)
         return reorder(input,addCandidates(input,base,add))
     }
 
-    /** No raw key trace, context, shortcuts, learning, metrics or worker requests. */
+    /** Current composition only: no surrounding context, shortcuts, learning, metrics or worker requests. */
     fun enrichStateless(input:String,base:List<Candidate>):List<Candidate>{
         if(!statelessAllowed || !prefs.getBoolean("enabled",true) || input.isBlank() || input.length>48 || base.isEmpty())return base
-        val raw=Words.dictionaryRaw(input)
+        val traced=readOnlyKeys.forInput(input)
+        val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
+        val literal=if(prefs.getBoolean("mel",true))Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val predicted=if(raw.length>=4) Detector.predict(raw,
             prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
         val add=(Words.suggest(input,raw,"",prefs.getBoolean("dict",true),
-            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+predicted.take(3)).distinct().take(7)
+            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+literal+predicted.take(3)).distinct().take(9)
         return addCandidates(input,base,add)
     }
     private fun addCandidates(input:String,base:List<Candidate>,add:List<String>):List<Candidate>{

@@ -214,6 +214,23 @@ if len(sys.argv)>1:
         assert 'fixture raw=' not in events(), name+' retained raw key trace'
         print('PASS '+name+' flags: read-only Gmail candidate, no raw key trace',flush=True)
 
+    # General literal recovery: known service name, unseen spelling with small kana,
+    # and an arbitrary sequence that turns entirely into kana. Exercise both kinds of editor.
+    for name, input_type, ime_options in (
+        ('Normal',1,0),('Bare Browser',0x80011,0x12000002),('Google',0xac001,0x40000006)):
+        for word in ('outlook','netflix','manakana'):
+            adb('logcat','-c')
+            fresh(input_type=input_type,ime_options=ime_options)
+            type_word(word)
+            for _ in range(20):
+                if word+'-both-lists' in events(): break
+                time.sleep(.5)
+            print(name,word,repr(field().get('text')),flush=True)
+            assert word+'-both-lists' in events(), (name,word,events()[-1500:])
+            if name!='Normal':
+                assert 'fixture raw=' not in events(), 'Restricted editor logged raw trace'
+            print('PASS '+name+' '+word+' literal candidate in both lists',flush=True)
+
     fresh()
     type_word('miri')
     expect('みり')

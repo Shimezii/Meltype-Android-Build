@@ -27,7 +27,7 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
+for name in ['Words.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 patch_clipboard(package/'ime_service/floating_clipboard/FloatingClipboardView.kt')
@@ -35,8 +35,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.12.4-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.4').replace('@string/title_activity_main','Sumire Lab 0.12.4'))
+replace(grad,'versionName "1.7.199"','versionName "0.12.5-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.5').replace('@string/title_activity_main','Sumire Lab 0.12.5'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -46,7 +46,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.4</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.5</string></resources>')
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -68,7 +68,7 @@ replace(ime, "        text.substringAfterLast('\\n')", "        text.replace('\\
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
     private val labSession: lab.sumire.Lab by lazy { lab.sumire.Lab(this, ::labRewrite) { input ->
-        if (labSafe() && inputString.value==input && currentCandidateStripInput==input &&
+        if (!currentInputType.isPassword() && !suppressSuggestions && dictionaryInputConnection==null && inputString.value==input && currentCandidateStripInput==input &&
             !isHenkan.get() && stringInTail.get().isEmpty() && !isBunsetsuCursorMoveSessionActive()) {
             val updated=labCandidates(input,currentCandidateStripCandidates)
             val updatedFull=labCandidates(input,currentCandidateStripFullCandidates)
@@ -143,6 +143,10 @@ replace(ime,'''handleQwertyKeyRelease(qwertyKey, tap, variations, GestureType.Ta
                     runCatching {
                         if (labSafe()) labSession.record(beforeLab, inputString.value, tap,
                             qwertyKey == QWERTYKey.QWERTYKeyDelete)
+                        else if (!currentInputType.isPassword() && !suppressSuggestions && dictionaryInputConnection==null &&
+                            currentInputModeForSession==InputMode.ModeJapanese && stringInTail.get().isEmpty() &&
+                            !isHenkan.get() && !isBunsetsuCursorMoveSessionActive())
+                            labSession.recordReadOnly(beforeLab,inputString.value,tap,qwertyKey == QWERTYKey.QWERTYKeyDelete)
                     }''')
 after(ime,'''private fun configureQwertyView(
         qwertyView: QWERTYKeyboardView,
@@ -261,6 +265,13 @@ if abi == 'x86_64':
     # Observe the actual resolved content, including async Core and Zenz refresh paths.
     after(ime,'        currentCandidateStripContent = content','''
         val fixtureInput=inputString.value
+        if(currentCandidateStripInput==fixtureInput){
+            for(word in listOf("outlook","netflix","manakana")){
+                val a=content is CandidateStripContent.Candidates && content.candidates.any { it.string.equals(word,ignoreCase=true) }
+                val b=fullContent is CandidateStripContent.Candidates && fullContent.candidates.any { it.string.equals(word,ignoreCase=true) }
+                if(a && b) android.util.Log.i("LabTestKey",word+"-both-lists")
+            }
+        }
         if(currentCandidateStripInput==fixtureInput && lab.sumire.Words.dictionaryRaw(fixtureInput)=="gmail"){
             val normalHas=content is CandidateStripContent.Candidates &&
                 content.candidates.any { it.string.equals("gmail",ignoreCase=true) }
