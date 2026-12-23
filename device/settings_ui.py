@@ -21,6 +21,16 @@ def find(label, attribute="text", scroll=False):
         time.sleep(.5)
     raise AssertionError(f"Missing setting: {label}")
 
+def assert_header(label):
+    node=find(label)
+    bounds=list(map(int,re.findall(r"\d+",node.get("bounds",""))))
+    log=adb("logcat","-d","-s","LabTestInsets:I","-v","raw")
+    hits=re.findall(r"^(\d+) (\d+) (\d+)$",log,re.M)
+    assert hits,"Insets were not dispatched"
+    top,bottom,ime=map(int,hits[-1])
+    assert top>0 and bounds[1]>=top,(label,bounds,top)
+    print(f"PASS header {label} starts at {bounds[1]}, status bar inset {top}")
+
 def tap(label,attribute="text",scroll=False):
     node=find(label,attribute,scroll)
     x,y,r,b=map(int,re.findall(r"\d+",node.get("bounds","")))
@@ -32,12 +42,33 @@ def back():
     find("AI・日英判定")
 
 adb("shell","am","force-stop","lab.editor")
+# Enable emulated gesture navigation if the image offers the standard Android overlay.
+if adb("shell","settings","get","secure","navigation_mode").strip()!="2":
+    try:
+        adb("shell","cmd","overlay","enable-exclusive","--category","com.android.internal.systemui.navbar.gestural")
+        time.sleep(2)
+    except subprocess.CalledProcessError:
+        print("Gesture navigation overlay unavailable")
+gestural=adb("shell","settings","get","secure","navigation_mode").strip()=="2"
 adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity")
 time.sleep(2)
+assert_header("設定")
 tap("AI・日英判定")
+assert_header("AI・日英判定")
 find("Meltype Core（日英自動判定）")
 find("Zenzの待ち時間（ms）","content-desc",True)
-back()
+adb("shell","input","keyevent","KEYCODE_BACK")
+time.sleep(.7)
+assert_header("設定")
+if gestural:
+    tap("AI・日英判定")
+    w,h=map(int,re.findall(r"(\d+)x(\d+)",adb("shell","wm","size"))[-1])
+    adb("shell","input","swipe","1",str(h//2),str(w//3),str(h//2),"400")
+    time.sleep(1)
+    assert_header("設定")
+    print("PASS edge-swipe gesture navigation")
+else:
+    print("Gesture overlay not active; only system Back key tested")
 tap("変換・入力補助")
 name="候補を文字種別に色分け"
 before=find(name).get("checked")

@@ -10,9 +10,14 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Build
 import android.text.InputFilter
 import android.view.View
 import android.view.WindowManager
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity
@@ -23,6 +28,7 @@ class LabActivity: Activity() {
     private val upstream by lazy { androidx.preference.PreferenceManager.getDefaultSharedPreferences(this) }
     private lateinit var column:LinearLayout
     private var screen="home"
+    private var pageBack:OnBackInvokedCallback?=null
     private var pendingCodes:EditText?=null
     private val dark get()=(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
     private val ink get()=if(dark)Color.rgb(231,235,241) else Color.rgb(28,39,52)
@@ -102,7 +108,11 @@ class LabActivity: Activity() {
         window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE)
         window.statusBarColor=background
         window.navigationBarColor=background
-        if(android.os.Build.VERSION.SDK_INT>=26)window.decorView.systemUiVisibility=if(dark)0 else
+        if(Build.VERSION.SDK_INT>=30){
+            window.setDecorFitsSystemWindows(false)
+            val mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(if(dark)0 else mask,mask)
+        }else if(Build.VERSION.SDK_INT>=26)window.decorView.systemUiVisibility=if(dark)0 else
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         render(savedInstanceState?.getString("screen")?.takeIf { titles.containsKey(it) } ?: "home")
     }
@@ -113,6 +123,24 @@ class LabActivity: Activity() {
     @Deprecated("Back navigation")
     override fun onBackPressed(){
         if(screen=="home")super.onBackPressed() else go("home")
+    }
+    // Android 13+ delivers predictive/system back through this callback, not onBackPressed.
+    // On the home page the system handles Back normally (including returning to the previous app).
+    private fun updatePageBack(){
+        if(Build.VERSION.SDK_INT>=33){
+            pageBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}
+            pageBack=null
+            if(screen!="home"){
+                val callback=OnBackInvokedCallback{go("home")}
+                onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,callback)
+                pageBack=callback
+            }
+        }
+    }
+    override fun onDestroy(){
+        if(Build.VERSION.SDK_INT>=33)pageBack?.let{onBackInvokedDispatcher.unregisterOnBackInvokedCallback(it)}
+        pageBack=null
+        super.onDestroy()
     }
     private fun go(next:String){
         val unsaved=pendingCodes?.text?.toString()?.let { it!=prefs.getString("codes","") } ?: false
@@ -137,7 +165,18 @@ class LabActivity: Activity() {
         root.addView(header)
         column=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(40))}
         root.addView(ScrollView(this).apply{isFillViewport=true;addView(column)},LinearLayout.LayoutParams(-1,0,1f))
+        // Apply insets once to the outer container; keep the header and scroll body inside safe bounds.
+        if(Build.VERSION.SDK_INT>=30){
+            root.setOnApplyWindowInsetsListener { view,insets ->
+                val safe=insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val ime=insets.getInsets(WindowInsets.Type.ime())
+                view.setPadding(safe.left,safe.top,safe.right,maxOf(safe.bottom,ime.bottom))
+                insets
+            }
+        }
         setContentView(root)
+        if(Build.VERSION.SDK_INT>=30)root.requestApplyInsets()
+        updatePageBack()
         root.requestFocus()
         when(next){
             "ai"->aiPage()
@@ -150,7 +189,7 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.11",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.11.1",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}

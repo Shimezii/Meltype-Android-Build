@@ -33,17 +33,18 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.11.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.11').replace('@string/title_activity_main','Sumire Lab 0.11'))
+replace(grad,'versionName "1.7.199"','versionName "0.11.1-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.11.1').replace('@string/title_activity_main','Sumire Lab 0.11.1'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
+            android:enableOnBackInvokedCallback="true"
             android:windowSoftInputMode="adjustResize"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.11</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.11.1</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -226,6 +227,9 @@ if abi == 'x86_64':
                 }
             }
         },350L)
+''')
+    after(target/'LabActivity.kt','view.setPadding(safe.left,safe.top,safe.right,maxOf(safe.bottom,ime.bottom))','''
+                android.util.Log.i("LabTestInsets","${safe.top} ${safe.bottom} ${ime.bottom}")
 ''')
     after(target/'LabActivity.kt','contentDescription="Lab input"','''
             addTextChangedListener(object:android.text.TextWatcher{
