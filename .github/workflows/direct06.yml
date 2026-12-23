@@ -1,0 +1,52 @@
+name: Direct APK for Sumire Lab 0.6
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/direct06.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  distribute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Retrieve the verified update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --max-time 80 --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17658219733/zip" -o update.zip
+          echo '60c0b3487f5aaa28d5d94b01885aa10f93b243453b507b6408cb9d5a2513879f  update.zip' | sha256sum -c -
+          unzip -p update.zip Sumire-Lab-Update.apk > Sumire-Lab-Update.apk
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify --verbose --print-certs Sumire-Lab-Update.apk > verified.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' verified.txt
+          "$bt/aapt" dump badging Sumire-Lab-Update.apk > info.txt
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'" info.txt
+          grep -F "versionName='0.6.0-lab'" info.txt
+          grep -F "native-code: 'arm64-v8a'" info.txt
+          sha256sum Sumire-Lab-Update.apk > SHA256SUMS.txt
+      - name: Publish standalone APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create sumire-lab-v0.6 Sumire-Lab-Update.apk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target 734c92386ba0b767fec3e6a2d876dd02666ec1c8 \
+            --title "Sumire Lab 0.6 (ARM64)" --prerelease \
+            --notes "Same signed APK as the verified 0.6 ZIP. Install as an update without extracting. Build: https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51321588157"
+      - name: Verify the public download
+        run: |
+          curl --fail --location --max-time 100 --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/sumire-lab-v0.6/Sumire-Lab-Update.apk" -o downloaded.apk
+          cmp Sumire-Lab-Update.apk downloaded.apk
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/sumire-lab-v0.6/Sumire-Lab-Update.apk" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Direct-APK
+          path: Sumire-Lab-Update.apk
+          archive: false
+          retention-days: 14
