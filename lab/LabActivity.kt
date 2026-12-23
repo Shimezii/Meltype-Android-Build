@@ -57,7 +57,7 @@ class LabActivity: Activity() {
             setBackgroundColor(Color.rgb(244,247,252))
             addView(column)
         })
-        label("Sumire Lab  0.5",26f)
+        label("Sumire Lab  0.5.1",26f)
         label("設定変更後はキーボードを閉じて開き直してください。")
         button("スミレの設定・配列・クリップボード") {
             startActivity(Intent(this,MainActivity::class.java))
@@ -79,7 +79,7 @@ class LabActivity: Activity() {
         toggle("autoLatin","SSD などを入力中に英字で表示",true)
         label("登録済みの用語は自動で英字に戻します。確定前に削除できます。")
         toggle("mel","Meltype の判定辞書から英字を提案",true)
-        toggle("dict","英語読み・短縮候補",true)
+        toggle("dict","英語読み・単位・短縮候補",true)
         toggle("typo","登録語のタイプミス補正",true)
         val status=label("Meltype の状態を確認中")
         if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Detector.start(this)

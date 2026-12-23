@@ -84,6 +84,8 @@ public final class Words {
             if(!code.isEmpty()&&(code.equals(kana)||code.equals(key)))found.add(line.substring(at+1).trim());
         }
         if(dictionary){
+            String unit = Units.candidate(input);
+            if(unit!=null)found.add(unit);
             if (key.equals("cfexpress") || key.equals("cf") || key.equals("cfa") || key.equals("cfb")
                 || kana.equals("cfえくすぷれす") || kana.equals("cふぇくすぷれす")
                 || kana.equals("しーえふえくすぷれす") || kana.equals("しーえふ")){

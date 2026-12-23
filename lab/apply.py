@@ -26,14 +26,14 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.5.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.5').replace('@string/title_activity_main','Sumire Lab 0.5'))
+replace(grad,'versionName "1.7.199"','versionName "0.5.1-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.5.1').replace('@string/title_activity_main','Sumire Lab 0.5.1'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
@@ -42,7 +42,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.5</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.5.1</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -159,13 +159,14 @@ if abi == 'x86_64':
     after(ime,'customScreenCandidateResult.value = input to candidates\n        candidatePublishVersion++','''
         val strip = mainLayoutBinding?.suggestionRecyclerView
         strip?.postDelayed({
-            val index = suggestionAdapter?.suggestions?.indexOfFirst { it.string=="QWERTY" } ?: -1
+            val target = if (input=="みり") "mm" else "QWERTY"
+            val index = suggestionAdapter?.suggestions?.indexOfFirst { it.string==target } ?: -1
             if (index >= 0) {
                 val found=strip.findViewHolderForAdapterPosition(index)?.itemView
                 if (found!=null && found.isShown) {
                     val pos=IntArray(2)
                     found.getLocationOnScreen(pos)
-                    android.util.Log.i("LabTestKey","candidate ${pos[0]+found.width/2} ${pos[1]+found.height/2}")
+                    android.util.Log.i("LabTestKey","${if(target=="mm") "unit" else "candidate"} ${pos[0]+found.width/2} ${pos[1]+found.height/2}")
                 }
             }
         },350L)

@@ -35,6 +35,17 @@ public class Checks {
         assert !Live.allow("githubn","ぎｔふｂｎ","GitHub");
         live.clear();
         assert live.reading("github")==null;
+        for(String pair:new String[]{"みり mm","ミリ mm","３５みり 35mm","24.5みりめーとる 24.5mm","67ミリ 67mm","せんち cm","１２０ふれーむぱーせかんど 120fps","256ぎがばいと 256GB","めがびっとぱーせかんど Mbps","めがばいとぱーせかんど MB/s","みりびょう ms"}){
+            String[] p=pair.split(" ");
+            assert Words.suggest(p[0],"","",true,false,false).contains(p[1]):pair;
+        }
+        assert Units.candidate("みりょく")==null;
+        assert Units.candidate("きろ")==null;
+        assert Units.candidate("35みりの")==null;
+        assert Units.candidate("35-70みり")==null;
+        assert !Words.suggest("みり","miri","",false,false,false).contains("mm");
+        assert Words.suggest("みり","miri","みり=ミリ",true,false,false).get(0).equals("ミリ");
+        assert Words.display("みり","miri").equals("みり");
         System.out.println("Live and suggestion checks passed");
     }
 }

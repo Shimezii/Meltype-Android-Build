@@ -142,3 +142,12 @@ if len(sys.argv)>1:
         shell('input','tap',*keys[c])
     time.sleep(2)
     expect('SSDのかかく')
+
+    fresh()
+    type_word('miri')
+    expect('みり')
+    hits=re.findall(r'unit (\d+) (\d+)',events())
+    assert hits, 'No visible mm suggestion'
+    shell('input','tap',*hits[-1])
+    time.sleep(1)
+    expect('mm')
