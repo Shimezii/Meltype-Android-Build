@@ -110,11 +110,17 @@ class LabActivity: Activity() {
         window.navigationBarColor=background
         if(Build.VERSION.SDK_INT>=30){
             window.setDecorFitsSystemWindows(false)
-            val mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(if(dark)0 else mask,mask)
         }else if(Build.VERSION.SDK_INT>=26)window.decorView.systemUiVisibility=if(dark)0 else
             View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         render(savedInstanceState?.getString("screen")?.takeIf { titles.containsKey(it) } ?: "home")
+    }
+    // PhoneWindow may still have a null DecorView during onCreate.
+    override fun onAttachedToWindow(){
+        super.onAttachedToWindow()
+        if(Build.VERSION.SDK_INT>=30){
+            val mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.decorView.windowInsetsController?.setSystemBarsAppearance(if(dark)0 else mask,mask)
+        }
     }
     override fun onSaveInstanceState(outState:Bundle){
         outState.putString("screen",screen)
@@ -190,7 +196,7 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.12.3",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.12.4",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}

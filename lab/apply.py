@@ -35,8 +35,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.12.3-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.3').replace('@string/title_activity_main','Sumire Lab 0.12.3'))
+replace(grad,'versionName "1.7.199"','versionName "0.12.4-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.4').replace('@string/title_activity_main','Sumire Lab 0.12.4'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -46,7 +46,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.3</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.4</string></resources>')
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -225,11 +225,6 @@ after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
             }
         }''')
 if abi == 'x86_64':
-    # The disposable emulator contains no user data. Android's secure-window
-    # restrictions can prevent UI automation from inspecting the settings page.
-    # Keep FLAG_SECURE intact in the signed ARM64 release.
-    replace(target/'LabActivity.kt','        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE)',
-        '        // Test-only: allow UIAutomator to inspect the disposable settings fixture.')
     after(target/'Lab.kt','        val mode=EditorPolicy.classify(editor.inputType,editor.imeOptions)','''        android.util.Log.i("LabTestKey","editor-policy "+mode)''')
     after(target/'Lab.kt','                    if(!replaced)refresh(snapshot.first)','''                    if (snapshot.second=="software" && answer=="software") android.util.Log.i("LabTestKey","core-ok")''')
     after(target/'Lab.kt','selectionRaw=trace.takeIf { it.first==input }?.second.orEmpty()','''

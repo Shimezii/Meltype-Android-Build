@@ -15,7 +15,7 @@ def tree():
 
 def find(label, attribute="text", scroll=False):
     last=None
-    for i in range(8 if scroll else 8):
+    for i in range(8):
         last=tree()
         node=next((n for n in last.iter() if n.get(attribute)==label),None)
         if node is not None:return node
@@ -61,6 +61,12 @@ adb("shell","am","force-stop",pkg)
 print(adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
 time.sleep(4)
 assert_header("設定")
+# Open again after process death to guard against cold-start crashes.
+adb("shell","am","force-stop",pkg)
+print(adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
+time.sleep(2)
+assert_header("設定")
+print("PASS settings cold start and relaunch",flush=True)
 tap("AI・日英判定")
 assert_header("AI・日英判定")
 find("Meltype Core（日英自動判定）")
