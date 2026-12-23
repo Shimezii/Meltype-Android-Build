@@ -1,0 +1,44 @@
+name: Verify signed 0.6 to 0.9 upgrade
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/upgrade09.yml']
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Verify both published files
+        env:
+          LC_ALL: C
+        run: |
+          set -euo pipefail
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download"
+          curl --fail --location --max-time 180 --retry 3 "$base/sumire-lab-v0.6/Sumire-Lab-0.6.0.apk" -o old.apk
+          curl --fail --location --max-time 180 --retry 3 "$base/sumire-lab-0.9.0-1064/Sumire-Lab-0.9.0.apk" -o Sumire-Lab-Update.apk
+          for file in old.apk Sumire-Lab-Update.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" > "$file.cert"
+            grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' "$file.cert"
+          done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          cat > check.sh <<'EOF'
+          set -euo pipefail
+          pkg=com.kazumaproject.markdownhelperkeyboard.shimezii.lab
+          adb install --no-streaming old.apk
+          adb shell run-as "$pkg" mkdir -p shared_prefs
+          echo '<map><boolean name="core" value="true" /></map>' | adb shell "run-as $pkg sh -c 'cat >shared_prefs/lab01.xml'"
+          adb install -r --no-streaming Sumire-Lab-Update.apk
+          adb exec-out run-as "$pkg" cat shared_prefs/lab01.xml | grep -F 'name="core" value="true"'
+          adb shell dumpsys package "$pkg" | grep 'versionName=0.9.0-lab'
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash check.sh
