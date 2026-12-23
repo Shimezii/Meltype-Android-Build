@@ -57,7 +57,7 @@ class LabActivity: Activity() {
             setBackgroundColor(Color.rgb(244,247,252))
             addView(column)
         })
-        label("Sumire Lab  0.9",26f)
+        label("Sumire Lab  0.10",26f)
         label("設定変更後はキーボードを閉じて開き直してください。")
         button("スミレの設定・配列・クリップボード") {
             startActivity(Intent(this,MainActivity::class.java))
@@ -162,6 +162,29 @@ class LabActivity: Activity() {
         column.addView(panel)
         fun refresh(){
             panel.removeAllViews()
+            val layers=KeyUsage.LAYERS
+            val keys=KeyUsage.KEYS
+            val totals=keys.associateWith { key -> layers.sumOf { layer ->
+                prefs.getLong(KeyUsage.preferenceKey(layer,"QWERTYKey"+key),0L)
+            } }
+            val all=totals.values.sum()
+            panel.addView(TextView(this).apply {
+                text="0.10からのQWERTY全キー接触回数：$all 回\n長押し・連打は接触ごとに1回。英字・数字・記号の物理キー位置を集計。学習禁止欄は除外。以前の打鍵統計は下に残ります。"
+            })
+            for(key in keys.sortedByDescending { totals[it] ?: 0L }){
+                val count=totals[key] ?: 0L
+                val details=layers.mapNotNull { layer ->
+                    val v=prefs.getLong(KeyUsage.preferenceKey(layer,"QWERTYKey"+key),0L)
+                    if(v==0L)null else KeyUsage.layerLabel(layer)+" "+v
+                }.joinToString(" / ")
+                val percent=if(all>0)100.0*count/all else 0.0
+                panel.addView(TextView(this).apply {
+                    text=String.format(java.util.Locale.JAPAN,"%s：%d 回（%.1f%%）",KeyUsage.label(key),count,percent)+
+                        if(details.isEmpty())"" else "  [$details]"
+                    textSize=13f
+                })
+            }
+            panel.addView(TextView(this).apply {text="従来の打鍵・削除統計";textSize=16f})
             val n=prefs.getInt("strokes",0)
             val d=prefs.getInt("deletes",0)
             val ms=prefs.getLong("active",0L)
@@ -186,7 +209,7 @@ class LabActivity: Activity() {
         button("統計を更新"){refresh()}
         button("タップ学習と統計を消去"){
             val edit=prefs.edit()
-            prefs.all.keys.filter{it.startsWith("heat")||it.matches(Regex("k[0-9][a-z][xy]?"))||it in listOf("active","strokes","deletes")}.forEach{edit.remove(it)}
+            prefs.all.keys.filter{it.startsWith("press.v1.")||it.startsWith("heat")||it.matches(Regex("k[0-9][a-z][xy]?"))||it in listOf("active","strokes","deletes")}.forEach{edit.remove(it)}
             edit.apply(); LabMetrics.clear(); refresh()
         }
     }

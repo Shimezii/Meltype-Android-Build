@@ -121,6 +121,13 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return Words.display(kana,typed)
     }
 
+    fun recordKeyPress(layer:String, key:String) {
+        if (!allowed || !prefs.getBoolean("enabled",true) || !prefs.getBoolean("stats",false)) return
+        val field=KeyUsage.preferenceKey(layer,key) ?: return
+        val n=prefs.getLong(field,0L)
+        if(n<Long.MAX_VALUE) prefs.edit().putLong(field,n+1).apply()
+    }
+
     fun record(before:String, after:String, tap:Char?, delete:Boolean) {
         if (!allowed) return
         if (prefs.getBoolean("stats",false) && (tap!=null || delete)) {

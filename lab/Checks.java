@@ -1,6 +1,13 @@
 package lab.sumire;
 public class Checks {
     public static void main(String[] args) throws Exception{
+        assert KeyUsage.KEYS.size()==52;
+        assert KeyUsage.preferenceKey("ja-letters","QWERTYKeySpace").equals("press.v1.ja-letters.Space");
+        assert KeyUsage.preferenceKey("en-letters","QWERTYKeyShift")!=null;
+        assert KeyUsage.preferenceKey("ja-symbols","QWERTYKeyA")!=null;
+        assert KeyUsage.preferenceKey("ja-letters","QWERTYKeyNotSelect")==null;
+        assert KeyUsage.preferenceKey("ja-letters","arbitrary private content")==null;
+        assert KeyUsage.preferenceKey("unknown","QWERTYKeyA")==null;
         for(String pair:new String[]{"クワーティ QWERTY","くわ QWERTY","qwe QWERTY","ぎっと GitHub","andriod Android","gitjub GitHub","qwertt QWERTY","nihomgo 日本語","arigatouu ありがとう","nihngo 日本語","めあ me@example.invalid","あんど Android"}){
             String[] p=pair.split(" ");
             assert Words.suggest(p[0],"","めあ=me@example.invalid",true,true,false).contains(p[1]):pair;

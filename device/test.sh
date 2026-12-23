@@ -13,7 +13,30 @@ assert data["strokes"] == 10 and data["deletes"] == 1
 assert data["heats"] == 2 and data["heatd"] == 1
 assert data["heata"] == 2 and data["heati"] == 2 and data["heatk"] == 1
 assert data["k1a"] >= 1 and data["k1i"] >= 1
+longs={e.get("name"):int(e.get("value")) for e in ET.parse(sys.argv[1]).getroot() if e.tag=="long"}
+assert longs["press.v1.ja-letters.A"] == 2
+assert longs["press.v1.ja-letters.Delete"] == 1
+
 PY
+
+# Special keys are recorded even when they produce no character.
+python3 - "$pkg" <<'PYKEY'
+import subprocess as sp, re, sys, time, xml.etree.ElementTree as ET
+def adb(*a):return sp.check_output(["adb",*a],text=True,timeout=45)
+def counts():
+    return {e.get("name"):int(e.get("value")) for e in ET.fromstring(adb("exec-out","run-as",sys.argv[1],"cat","shared_prefs/lab01.xml")) if e.tag=="long"}
+for key in ("Shift","Space","SwitchMode"):
+    log=adb("logcat","-d","-s","LabTestKey:I","-v","raw")
+    hits=re.findall(r"physical QWERTYKey"+key+r" (\d+) (\d+)",log)
+    assert hits,key
+    before=counts()
+    adb("shell","input","tap",*hits[-1])
+    time.sleep(1)
+    after=counts()
+    field="press.v1.ja-letters."+key
+    assert after.get(field,0)==before.get(field,0)+1,(key,before,after)
+print("PASS frequency for Shift, Space, numeric mode switch")
+PYKEY
 
 adb shell am force-stop lab.editor
 adb shell am force-stop "$pkg"

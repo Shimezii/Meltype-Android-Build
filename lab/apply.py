@@ -26,15 +26,15 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.9.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.9').replace('@string/title_activity_main','Sumire Lab 0.9'))
+replace(grad,'versionName "1.7.199"','versionName "0.10.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.10').replace('@string/title_activity_main','Sumire Lab 0.10'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
@@ -43,7 +43,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.9</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.10</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -113,6 +113,23 @@ after(ime,'val editTarget = sizeEditTarget(mode)\n        val independentTarget 
                 return legacy.copy(qwertyHeightPref=prefs.getInt("height",280).coerceIn(200,380),
                     qwertyWidthPref=prefs.getInt("width",100).coerceIn(75,100))
         }''')
+# Count physical key touches without modifying release, long press or conversion.
+after(q,'    private val qwertyMode: StateFlow<QWERTYMode> = _qwertyMode.asStateFlow()','''
+    fun labStatsLayer(): String {
+        val locale = if (romajiModeState.value) "ja" else "en"
+        val mode = when (qwertyMode.value) {
+            QWERTYMode.Default -> "letters"
+            QWERTYMode.Number -> "numbers"
+            QWERTYMode.Symbol -> "symbols"
+        }
+        return "$locale-$mode"
+    }
+''')
+after(ime,'                    Timber.d("Pressed Key: $qwertyKey")','''
+                    runCatching {
+                        if (labSafe()) labSession.recordKeyPress(qwertyView.labStatsLayer(), qwertyKey.toString())
+                    }
+''')
 # Keep candidate selection styling and normal palette. Only tint non-highlighted normal candidates.
 after(adapter,'        holder.itemView.isPressed = isHighlighted','''
         if (allowYomi && !isHighlighted && !isFormula && floatingPanelWidth<=0 &&
@@ -181,6 +198,12 @@ if abi == 'x86_64':
     replace(ime,'keyboardOrder = preferences.keyboardOrder','keyboardOrder = listOf(KeyboardType.ROMAJI)')
     after(q,'super.onLayout(changed, left, top, right, top + base)','''
         post {
+            if (isShown) for ((child, key) in qwertyButtonMap) {
+                if (!child.isShown || child.width<=0 || child.height<=0) continue
+                val pos=IntArray(2)
+                child.getLocationOnScreen(pos)
+                android.util.Log.i("LabTestKey", "physical ${key.toString()} ${pos[0]+child.width/2} ${pos[1]+child.height/2}")
+            }
             if (isShown) for (child in getVisibleQwertyLetterViews()) {
                 val letter = (child as? QWERTYButton)?.glideKeyCharOrNull() ?: continue
                 val pos = IntArray(2)
