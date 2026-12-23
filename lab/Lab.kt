@@ -69,6 +69,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private var pendingKana:String?=null
     private fun liveOn()=coreOn() && prefs.getBoolean("realtime",true)
     private var result:String?=null
+    private fun literalOn()=prefs.getBoolean("mel",true) || prefs.getBoolean("core",false)
     private fun coreOn()=allowed && prefs.getBoolean("enabled",true) && prefs.getBoolean("core",false)
     fun shutdown()=worker.shutdown()
     private var seconds = 0L
@@ -211,7 +212,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val englishMore=if((prefs.getBoolean("englishPredict",true)||prefs.getBoolean("englishTypos",true)) && raw.length>=4 && (Words.normalize(input).any { it in 'a'..'z' } || english || core!=null)){
             Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
         }else emptyList()
-        val literal=if(prefs.getBoolean("mel",true))Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
+        val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
         val standard=if(base.isEmpty())emptyList() else (listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
             prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+literal+englishMore.take(3)).filter { it!=input }.distinct().take(11)
@@ -224,7 +225,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         if(!statelessAllowed || !prefs.getBoolean("enabled",true) || input.isBlank() || input.length>48 || base.isEmpty())return base
         val traced=readOnlyKeys.forInput(input)
         val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
-        val literal=if(prefs.getBoolean("mel",true))Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
+        val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val predicted=if(raw.length>=4) Detector.predict(raw,
             prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
