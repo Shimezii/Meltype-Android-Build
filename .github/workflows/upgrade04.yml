@@ -15,11 +15,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17637437203/zip > old.apk
+          curl --fail --location --max-time 80 --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17637437203/zip" -o old.apk
           echo 'b7e8855aaa5ed8bcad6c471f887c36787e73143b9853dde694fa0dc56a43e245  old.apk' | sha256sum -c -
-          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17644081080/zip > new.zip
+          curl --fail --location --max-time 80 --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17644081080/zip" -o new.zip
           echo '344007767bf3d3976c82395a5f22e5735c85176a6be077e61c773976cd3757ce  new.zip' | sha256sum -c -
-          unzip new.zip Sumire-Lab-Update.apk
+          unzip -o new.zip Sumire-Lab-Update.apk
           for file in old.apk Sumire-Lab-Update.apk; do
             "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" > "$file.cert"
             grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' "$file.cert"
