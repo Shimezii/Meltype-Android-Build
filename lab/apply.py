@@ -26,14 +26,14 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','EnglishIndex.java','Ranker.java','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.5.1-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.5.1').replace('@string/title_activity_main','Sumire Lab 0.5.1'))
+replace(grad,'versionName "1.7.199"','versionName "0.6.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.6').replace('@string/title_activity_main','Sumire Lab 0.6'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
@@ -42,7 +42,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.5.1</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.6</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -75,7 +75,10 @@ after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
                 stringInTail.get().isNotEmpty() || isBunsetsuCursorMoveSessionActive() ||
                 (qwertyMode.value != TenKeyQWERTYMode.TenKeyQWERTYRomaji &&
                  qwertyMode.value != TenKeyQWERTYMode.TenKeyQWERTY)) original
-            else labSession.enrich(input, original)
+            else {
+                labSession.setLearningAllowed(isLearningWriteEnabled())
+                labSession.enrich(input, original)
+            }
         }.getOrDefault(original)
 ''')
 after(ime,'override fun onDestroy() {','        labSession.shutdown()')
@@ -159,14 +162,14 @@ if abi == 'x86_64':
     after(ime,'customScreenCandidateResult.value = input to candidates\n        candidatePublishVersion++','''
         val strip = mainLayoutBinding?.suggestionRecyclerView
         strip?.postDelayed({
-            val target = if (input=="みり") "mm" else "QWERTY"
+            val target = if (input=="みり") "mm" else if(input!="software" && currentCandidateStripCandidates.any { it.string=="software" }) "software" else "QWERTY"
             val index = suggestionAdapter?.suggestions?.indexOfFirst { it.string==target } ?: -1
             if (index >= 0) {
                 val found=strip.findViewHolderForAdapterPosition(index)?.itemView
                 if (found!=null && found.isShown) {
                     val pos=IntArray(2)
                     found.getLocationOnScreen(pos)
-                    android.util.Log.i("LabTestKey","${if(target=="mm") "unit" else "candidate"} ${pos[0]+found.width/2} ${pos[1]+found.height/2}")
+                    android.util.Log.i("LabTestKey","${when(target) { "mm" -> "unit"; "software" -> "predict"; else -> "candidate" }} ${pos[0]+found.width/2} ${pos[1]+found.height/2}")
                 }
             }
         },350L)
@@ -196,3 +199,10 @@ replace(ime,'''private fun convertScreenQwerty(converter: RomajiKanaConverter, t
             if (labSafe() && stringInTail.get().isEmpty()) labSession.preview(text,kana) { source -> converter.convertQWERTYZenkaku(source) } else kana
         }.getOrDefault(kana)
     }''')
+
+# A choice qualifies for learning only while the original click is executing and the editor accepts it.
+replace(ime, "            processCandidate(\n                candidate = candidate,\n                insertString = insertString,\n                currentInputMode = currentInputMode,\n                position = position\n            )\n            setCursorLeftAfterCommitPair(candidate.string)", "            runCatching {\n                if (labSafe() && stringInTail.get().isEmpty() && currentInputMode == InputMode.ModeJapanese) {\n                    labSession.setLearningAllowed(isLearningWriteEnabled())\n                    labSession.prepareSelection(insertString,candidate)\n                }\n            }\n            try {\n                processCandidate(\n                    candidate = candidate,\n                    insertString = insertString,\n                    currentInputMode = currentInputMode,\n                    position = position\n                )\n            } finally { labSession.endSelection() }\n            setCursorLeftAfterCommitPair(candidate.string)")
+after(ime,'val committed = connection.commitText(p0, p1)','''        runCatching {
+            labSession.setLearningAllowed(labSafe() && isLearningWriteEnabled())
+            labSession.committed(p0?.toString(),committed)
+        }''')

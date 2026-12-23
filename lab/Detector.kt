@@ -8,7 +8,7 @@ import java.util.concurrent.Executors
 object Detector {
     private val worker=Executors.newSingleThreadExecutor()
     @Volatile private var status=0
-    @Volatile private var english:Set<String> = emptySet()
+    @Volatile private var english=EnglishIndex(emptyList())
     fun state()=status
     @Synchronized fun start(context: Context) {
         if(status!=0)return
@@ -16,11 +16,12 @@ object Detector {
         status=1
         worker.execute {
             val words=runCatching {
-                app.assets.open("lab/english.txt").bufferedReader().useLines { it.toHashSet() }
+                app.assets.open("lab/english.txt").bufferedReader().useLines { it.toList() }
             }.getOrNull()
             if(words.isNullOrEmpty())status=-1
-            else { english=words; status=2 }
+            else { english=EnglishIndex(words); status=2 }
         }
     }
-    fun contains(raw:String)=raw.lowercase() in english
+    fun contains(raw:String)=english.contains(raw.lowercase())
+    fun predict(raw:String,prefix:Boolean,typo:Boolean)=english.predict(raw,prefix,typo)
 }

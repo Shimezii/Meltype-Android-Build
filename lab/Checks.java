@@ -42,10 +42,25 @@ public class Checks {
         assert Units.candidate("みりょく")==null;
         assert Units.candidate("きろ")==null;
         assert Units.candidate("35みりの")==null;
-        assert Units.candidate("35-70みり")==null;
+        assert Units.candidate("35-70みり").equals("35-70mm");
         assert !Words.suggest("みり","miri","",false,false,false).contains("mm");
         assert Words.suggest("みり","miri","みり=ミリ",true,false,false).get(0).equals("ミリ");
         assert Words.display("みり","miri").equals("みり");
+        assert Units.candidate("24.5-70みり").equals("24.5-70mm");
+        assert Units.candidate("2470みり").equals("2470mm");
+        EnglishIndex index=new EnglishIndex(java.util.List.of("software","softwares","github","keyboard","weather","whether","hello","world","read"));
+        assert index.predict("softw",true,false).contains("software");
+        assert index.predict("githib",false,true).contains("GitHub");
+        assert index.predict("keybaord",false,true).contains("keyboard");
+        assert index.predict("weathe",false,true).contains("weather");
+        assert index.predict("softw",false,false).isEmpty();
+        assert index.predict("a",true,true).isEmpty();
+        assert index.predict("きょうは",true,true).isEmpty();
+        assert index.predict("software",false,true).isEmpty();
+        assert java.util.Arrays.equals(Ranker.order(new int[]{0,0,0},false),new int[]{0,1,2});
+        assert Ranker.order(new int[]{0,0,40},false)[0]==0;
+        assert Ranker.order(new int[]{0,Ranker.evidence(2,0,2),0},true)[0]==1;
+        assert Ranker.evidence(2,3,2)>Ranker.evidence(2,0,2);
         System.out.println("Live and suggestion checks passed");
     }
 }

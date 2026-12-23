@@ -12,6 +12,50 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private val prefs by lazy { context.getSharedPreferences("lab01", Context.MODE_PRIVATE) }
     @Volatile private var allowed = false
     @Volatile private var trace = Pair("", "")
+    private val memory=PreferenceMemory(context)
+    private var previousWord=""
+    private var selection:Pair<String,String>?=null
+    private var selectionContext=""
+    private var canLearn=false
+    private fun learningOn()=allowed && prefs.getBoolean("enabled",true) && prefs.getBoolean("personalRank",true)
+    fun setLearningAllowed(value:Boolean){
+        canLearn=value
+        if(!value){ previousWord=""; selection=null; selectionContext="" }
+    }
+    private fun safeWord(word:String)=word.length in 1..48 && word.all { it.isLetter() || it==' ' || it=='ー' }
+    private fun learnable(input:String,c:Candidate)=c.sourceId==null && c.presentation==null &&
+        c.type.toInt() in 1..9 && c.effectiveLength==input.length && c.commitText==c.string &&
+        safeWord(c.string)
+    fun prepareSelection(input:String,c:Candidate){
+        selection=null
+        selectionContext=""
+        if(!learningOn() || !canLearn || !learnable(input,c) || !safeWord(input))return
+        selection=Words.normalize(input) to c.string
+        selectionContext=previousWord
+    }
+    fun endSelection(){selection=null;selectionContext=""}
+    fun committed(text:String?,success:Boolean){
+        val pending=selection
+        val preceding=selectionContext
+        endSelection()
+        if(!success || text==null){previousWord="";return}
+        if(learningOn() && canLearn && pending!=null && text==pending.second){
+            memory.learn(pending.first,pending.second,preceding)
+            previousWord=pending.second
+        }else previousWord=""
+    }
+    private fun reorder(input:String,items:List<Candidate>):List<Candidate>{
+        if(!learningOn() || !canLearn || !safeWord(input) || items.size<2 || !learnable(input,items[0]))return items
+        val reading=Words.normalize(input)
+        val indices=items.indices.take(24).filter { learnable(input,items[it]) }
+        if(indices.size<2)return items
+        val strength=indices.map { memory.score(reading,items[it].string,previousWord) }.toIntArray()
+        val promote=indices.drop(1).any { memory.repeated(reading,items[it].string) }
+        val order=Ranker.order(strength,promote)
+        val out=items.toMutableList()
+        indices.forEachIndexed { i,slot -> out[slot]=items[indices[order[i]]] }
+        return out
+    }
     private val worker=CoreWorker(context)
     private val live=Live()
     private var pendingKana:String?=null
@@ -24,6 +68,9 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
 
     fun finish() {
         worker.stop()
+        previousWord=""
+        canLearn=false
+        endSelection()
         live.clear()
         pendingKana=null
         result=null
@@ -43,7 +90,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
                 InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
                 InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT)) return
         allowed = true
-        if (prefs.getBoolean("mel",true)) Detector.start(context)
+        if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true)) Detector.start(context)
     }
 
     /** Preserve the original reading until a complete term matches. Never commit. */
@@ -129,15 +176,19 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val core=result?.takeIf { coreOn() && raw.isNotEmpty() && it!=input }
         val alternate=if(liveOn() && raw.isNotEmpty())live.reading(raw)?.takeIf { it!=input && input==result } else null
+        val englishMore=if((prefs.getBoolean("englishPredict",true)||prefs.getBoolean("englishTypos",true)) && raw.length>=4 && (Words.normalize(input).any { it in 'a'..'z' } || english || core!=null)){
+            Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
+        }else emptyList()
         val add=(listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)).distinct().take(4)
-        if(add.isEmpty())return base
+            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+englishMore.take(3))
+            .filter { it!=input }.distinct().take(7)
+        if(add.isEmpty())return reorder(input,base)
         val extra=add.map { word ->
             base.firstOrNull { it.string==word && it.type.toInt()==9 && it.length.toInt()==input.length }
                 ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
         }.filter { it.string!=base.first().string }
-        if(extra.isEmpty())return base
-        return base.take(1)+extra+base.drop(1).filterNot { it.type.toInt()==9 && it in extra }
+        if(extra.isEmpty())return reorder(input,base)
+        return reorder(input,base.take(1)+extra+base.drop(1).filterNot { it.type.toInt()==9 && it.effectiveLength==input.length && extra.any { x->x.string==it.string } })
     }
 
     /** Per-key, orientation-specific running mean. No event history or timestamps saved. */

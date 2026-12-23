@@ -32,13 +32,13 @@ public final class Words {
     // Only replace a whole composition for known, unambiguous technical spellings.
     private static final Map<String,String> exact = new HashMap<>();
     static {
-        for (String spelling : ("SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google YouTube Windows iPhone iPad").split(" "))
+        for (String spelling : ("SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
             exact.put(spelling.toLowerCase(Locale.ROOT),spelling);
         // Words such as "sata", "ram", "iso" and "rom" also start ordinary Japanese readings.
     }
 
     public static String canonical(String word) {
-        return exact.getOrDefault(word,word);
+        return exact.getOrDefault(word.toLowerCase(Locale.ROOT),word);
     }
     public static String display(String input,String typed) {
         String key=normalize(typed);

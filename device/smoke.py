@@ -151,3 +151,12 @@ if len(sys.argv)>1:
     shell('input','tap',*hits[-1])
     time.sleep(1)
     expect('mm')
+
+    fresh()
+    adb('logcat','-c')
+    type_word('softw')
+    hits=re.findall(r'predict (\d+) (\d+)',events())
+    assert hits, 'No visible software completion'
+    shell('input','tap',*hits[-1])
+    time.sleep(1)
+    expect('software')

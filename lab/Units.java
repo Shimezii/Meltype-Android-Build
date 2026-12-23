@@ -7,7 +7,7 @@ import java.util.regex.*;
 /** Exact readings only; candidates, never an automatic rewrite of Japanese text. */
 public final class Units {
     private static final Map<String,String> VALUES=new LinkedHashMap<>();
-    private static final Pattern NUMBER=Pattern.compile("^([+-]?[0-9]+(?:\\.[0-9]+)?)[ \\u3000]*(.+)$");
+    private static final Pattern NUMBER=Pattern.compile("^([+-]?[0-9]+(?:\\.[0-9]+)?(?:-[0-9]+(?:\\.[0-9]+)?)?)[ \\u3000]*(.+)$");
     static {
         for(String row:new String[]{
             "mm みり みりめーとる","cm せんち せんちめーとる","m めーとる",
