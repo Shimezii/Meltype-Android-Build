@@ -26,14 +26,14 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.4.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.4').replace('@string/title_activity_main','Sumire Lab 0.4'))
+replace(grad,'versionName "1.7.199"','versionName "0.5.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.5').replace('@string/title_activity_main','Sumire Lab 0.5'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
@@ -42,11 +42,11 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.4</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.5</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
-    private val labSession: lab.sumire.Lab by lazy { lab.sumire.Lab(this) { input ->
+    private val labSession: lab.sumire.Lab by lazy { lab.sumire.Lab(this, ::labRewrite) { input ->
         if (labSafe() && inputString.value==input && currentCandidateStripInput==input &&
             !isHenkan.get() && stringInTail.get().isEmpty() && !isBunsetsuCursorMoveSessionActive()) {
             val updated=labCandidates(input,currentCandidateStripCandidates)
@@ -57,6 +57,15 @@ after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
             }
         }
     } }
+    // Update only an active, unchanged, end-of-line Japanese composition.
+    private fun labRewrite(expected:String,next:String):Boolean {
+        if (!labSafe() || !isDefaultRomajiHenkanMap || isHenkan.get() ||
+            currentInputModeForSession!=InputMode.ModeJapanese ||
+            (qwertyMode.value!=TenKeyQWERTYMode.TenKeyQWERTYRomaji && qwertyMode.value!=TenKeyQWERTYMode.TenKeyQWERTY) ||
+            stringInTail.get().isNotEmpty() || isBunsetsuCursorMoveSessionActive() ||
+            !isInputViewShown || currentInputConnection==null) return false
+        return _inputString.compareAndSet(expected,next)
+    }
     private fun labSafe() = !isPrivateMode && !currentInputType.isPassword() &&
         !suppressSuggestions && dictionaryInputConnection == null && !learningPausedForSession
 
@@ -133,7 +142,7 @@ after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
             }
         }''')
 if abi == 'x86_64':
-    after(target/'Lab.kt','                    refresh(snapshot.first)','''                    if (snapshot.second=="software" && answer=="software") android.util.Log.i("LabTestKey","core-ok")''')
+    after(target/'Lab.kt','                    if(!replaced)refresh(snapshot.first)','''                    if (snapshot.second=="software" && answer=="software") android.util.Log.i("LabTestKey","core-ok")''')
     # CI fixture only. Show the same screen keyboard on a fresh emulator.
     replace(ime,'keyboardOrder = preferences.keyboardOrder','keyboardOrder = listOf(KeyboardType.ROMAJI)')
     after(q,'super.onLayout(changed, left, top, right, top + base)','''
@@ -182,6 +191,6 @@ replace(ime,'''private fun convertScreenQwerty(converter: RomajiKanaConverter, t
         if (!isDefaultRomajiHenkanMap) return customRomajiScreenConverter?.convert(text) ?: text
         val kana = converter.convertQWERTYZenkaku(text)
         return runCatching {
-            if (labSafe() && stringInTail.get().isEmpty()) labSession.preview(text,kana) else kana
+            if (labSafe() && stringInTail.get().isEmpty()) labSession.preview(text,kana) { source -> converter.convertQWERTYZenkaku(source) } else kana
         }.getOrDefault(kana)
     }''')

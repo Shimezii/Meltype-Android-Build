@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package lab.sumire;
+
+import java.util.*;
+
+/** Short-lived snapshots, one per typed letter. Never infer a reading after arbitrary edits. */
+public final class Live {
+    private final Map<String,String> readings = new LinkedHashMap<>();
+    private final Map<String,String> shown = new LinkedHashMap<>();
+    public void clear(){ readings.clear(); shown.clear(); }
+    public String reading(String raw){return readings.get(raw);}
+    public void save(String raw,String kana,String display){
+        if(raw.isEmpty() || raw.length()>48 || kana.isEmpty() || kana.length()>72)return;
+        readings.put(raw,kana);
+        shown.put(raw,display);
+    }
+    public String deleted(String raw,String after){
+        if(!after.isEmpty()){
+            for(int i=raw.length()-1;i>0;i--){
+                String key=raw.substring(0,i);
+                if(after.equals(shown.get(key)) || after.equals(readings.get(key)))return key;
+            }
+        }
+        return "";
+    }
+    public static boolean allow(String raw,String kana,String display){
+        if(raw.length()<3 || !raw.matches("[a-z]{3,48}") || display.isEmpty() ||
+           display.length()>48 || !display.matches("[a-zA-Zぁ-ゖー]+"))return false;
+        // Short romanized readings (e.g. "kuwa") should stay Japanese.
+        if(display.equalsIgnoreCase(raw)){
+            if(!Words.canonical(raw).equals(raw))return true;
+            return raw.length()>=5 && !kana.matches("[ぁ-ゖー]+");
+        }
+        // Avoid converting a single trailing consonant or an incomplete syllable.
+        return display.matches(".*[a-zA-Z]{3,}.*") && !kana.matches("[ぁ-ゖー]+");
+    }
+}

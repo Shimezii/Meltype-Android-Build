@@ -55,7 +55,7 @@ class CoreWorker(context: Context) {
                     if(generation!=id)return@execute
                     write!!.apply { write(raw); newLine(); flush() }
                     val answer=checkNotNull(read!!.readLine())
-                    if(answer!="-" && answer.length in 1..72 && answer.none { it.isISOControl() }){
+                    if(answer.length in 1..72 && answer.none { it.isISOControl() }){
                         main.post { if(generation==id)runCatching { reply(answer) } }
                     }
                 } finally { timeout.cancel(false) }

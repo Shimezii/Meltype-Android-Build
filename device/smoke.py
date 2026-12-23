@@ -108,3 +108,37 @@ if len(sys.argv)>1:
     print('Core result',events()[-450:],flush=True)
     assert 'core-ok' in events()
     assert field().get('text')
+
+    def expect(value):
+        actual=field().get('text')
+        print('Preview',repr(actual),'expected',repr(value),flush=True)
+        assert actual==value, actual
+    def fresh():
+        shell('am','force-stop','lab.editor')
+        shell('am','start','-W','-n','lab.editor/.Typing')
+        time.sleep(2)
+        tap(field())
+        time.sleep(3)
+        if 'PopupWindow:' in shell('dumpsys','window','windows'):
+            shell('input','tap','984','2170')
+            time.sleep(2)
+    expect('software')
+    fresh()
+    type_word('githubno')
+    expect('GitHubの')
+    shell('input','swipe','990',keys['m'][1],'990',keys['m'][1],'65')
+    time.sleep(1)
+    expect('GitHub')
+    type_word('no')
+    expect('GitHubの')
+    fresh()
+    type_word('cfexpresswo')
+    expect('CFexpressを')
+    fresh()
+    type_word('kyouha')
+    expect('きょうは')
+    fresh()
+    for c in 'ssdnokakaku':
+        shell('input','tap',*keys[c])
+    time.sleep(2)
+    expect('SSDのかかく')

@@ -8,11 +8,14 @@ import android.view.inputmethod.EditorInfo
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 
 /** One instance per IME. Raw letters are transient and scoped to one composition. */
-class Lab(private val context: Context, private val refresh:(String)->Unit) {
+class Lab(private val context: Context, private val rewrite:(String,String)->Boolean, private val refresh:(String)->Unit) {
     private val prefs by lazy { context.getSharedPreferences("lab01", Context.MODE_PRIVATE) }
     @Volatile private var allowed = false
     @Volatile private var trace = Pair("", "")
     private val worker=CoreWorker(context)
+    private val live=Live()
+    private var pendingKana:String?=null
+    private fun liveOn()=coreOn() && prefs.getBoolean("realtime",true)
     private var result:String?=null
     private fun coreOn()=allowed && prefs.getBoolean("enabled",true) && prefs.getBoolean("core",false)
     fun shutdown()=worker.shutdown()
@@ -21,6 +24,8 @@ class Lab(private val context: Context, private val refresh:(String)->Unit) {
 
     fun finish() {
         worker.stop()
+        live.clear()
+        pendingKana=null
         result=null
         allowed = false
         trace = "" to ""
@@ -42,7 +47,13 @@ class Lab(private val context: Context, private val refresh:(String)->Unit) {
     }
 
     /** Preserve the original reading until a complete term matches. Never commit. */
-    fun preview(text:String, kana:String):String {
+    fun preview(text:String, kana:String, convert:(String)->String):String {
+        pendingKana=null
+        if(liveOn() && text.isNotEmpty() && text.length<=48){
+            val prior=trace
+            val saved=if(text.dropLast(1)==prior.first && prior.first.isNotEmpty())live.reading(prior.second) else null
+            pendingKana=if(saved!=null && saved!=prior.first)convert(saved+text.last()) else kana
+        }
         if(!allowed || !prefs.getBoolean("autoLatin",true) || text.isEmpty() || text.length>48)return kana
         val previous=trace
         val prefix=text.dropLast(1)
@@ -69,19 +80,42 @@ class Lab(private val context: Context, private val refresh:(String)->Unit) {
         worker.invalidate()
         result=null
         val previous=trace
+        if(before.isEmpty())live.clear()
+        val original=pendingKana
+        pendingKana=null
         trace=when {
             after.isEmpty() || after.length>48 -> "" to ""
+            delete && liveOn() && previous.first==before && before.startsWith(after) ->
+                after to live.deleted(previous.second,after)
             tap!=null && tap.lowercaseChar() in 'a'..'z' && before!=after &&
                 (before.isEmpty() || (previous.first==before && previous.second.length<48)) ->
                 after to ((if(before.isEmpty()) "" else previous.second)+tap)
             else -> "" to ""
         }
         val snapshot=trace
+        if(snapshot.second.isEmpty())live.clear()
+        if(liveOn() && original!=null && !delete)live.save(snapshot.second,original,after)
         if(coreOn() && snapshot.second.length>=3) {
             worker.request(snapshot.second.lowercase()) { answer ->
-                if(coreOn() && trace===snapshot && answer!=snapshot.first){
-                    result=Regex("[a-z]+").replace(answer) { Words.canonical(it.value) }
-                    refresh(snapshot.first)
+                if(coreOn() && trace===snapshot){
+                    val raw=snapshot.second
+                    val reading=live.reading(raw)
+                    val shown=if(answer=="-") null else Regex("[a-z]+").replace(answer) { Words.canonical(it.value) }
+                    result=shown
+                    var replaced=false
+                    if(liveOn() && reading!=null && raw.all { it in 'a'..'z' }) {
+                        val next=when {
+                            shown!=null && Live.allow(raw,reading,shown) -> shown
+                            answer=="-" && reading.all { it in 'ぁ'..'ゖ' || it=='ー' } -> reading
+                            else -> null
+                        }
+                        if(next!=null && next!=snapshot.first && rewrite(snapshot.first,next)){
+                            trace=next to raw
+                            live.save(raw,reading,next)
+                            replaced=true
+                        }
+                    }
+                    if(!replaced)refresh(snapshot.first)
                 }
             }
         }
@@ -94,7 +128,8 @@ class Lab(private val context: Context, private val refresh:(String)->Unit) {
         val raw=trace.takeIf { it.first==input }?.second.orEmpty()
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val core=result?.takeIf { coreOn() && raw.isNotEmpty() && it!=input }
-        val add=(listOfNotNull(core)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
+        val alternate=if(liveOn() && raw.isNotEmpty())live.reading(raw)?.takeIf { it!=input && input==result } else null
+        val add=(listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
             prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)).distinct().take(4)
         if(add.isEmpty())return base
         val extra=add.map { word ->

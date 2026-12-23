@@ -18,6 +18,20 @@ public class Checks {
         assert Words.display("ｃふぇｘｐれっｓ","cfexpress").equals("CFexpress");
         assert Words.suggest("ｃふぇくすぷれす","","",true,false,false).contains("CFexpress Type A");
         assert Words.suggest("CFexpress","cfexpress","",true,false,false).contains("CFexpress Type B");
-        System.out.println("25 checks passed");
+        assert Live.allow("software","そｆｔわえ","software");
+        assert Live.allow("githubno","ぎｔふｂの","GitHubの");
+        assert Live.allow("cfexpresswo","ｃふぇｘｐれっｓを","CFexpressを");
+        assert !Live.allow("kuwa","くわ","kuwa");
+        assert !Live.allow("sushi","すし","sushi");
+        assert !Live.allow("kyouha","きょうは","kyouha");
+        assert !Live.allow("nihon","にほん","にほn");
+        Live live=new Live();
+        live.save("github","ぎｔふｂ","GitHub");
+        live.save("githubn","ぎｔふｂｎ","GitHubｎ");
+        assert live.deleted("githubno","GitHub").equals("github");
+        assert live.deleted("githubno","Git").isEmpty();
+        live.clear();
+        assert live.reading("github")==null;
+        System.out.println("Live and suggestion checks passed");
     }
 }
