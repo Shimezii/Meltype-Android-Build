@@ -1,6 +1,18 @@
 # Meltype-Android-Build
 
-## Sumire Lab 0.4
+## Sumire Lab 0.5
+
+[更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51301810841/artifacts/17651705234) を解凍して Sumire-Lab-Update.apk を開き、0.4 に上書きします。署名設定と移行のやり直しは不要です。
+
+「Lab 拡張を使う」と「Meltype Core（日英自動判定）」がオンの場合、「日英の判定を入力欄に反映」が初期状態で有効です。ここだけオフにすると 0.4 の候補方式に戻ります。変更後はキーボードを開き直してください。
+
+日本語の標準ローマ字 QWERTY で小文字を続けて入力すると、確定前の表示が切り替わります。例として githubno → GitHubの、cfexpresswo → CFexpressを、ssdnokakaku → SSDのかかく を確認しました。漢字変換は手動です。短い読みやかなのみで書ける単語では日本語を優先します。パスワード欄などでは無効です。
+
+- [入力テスト](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51301810841) では 0.4 同様の基本入力に加え、英単語、日英混在、削除と再入力を確認します。
+- [Live.java](lab/Live.java) は入力途中の読みと表示を保持します。削除後の文字列が記録と一致しない場合は追跡を中止します。遅れて返った判定は現在の未確定文字が一致する場合だけ反映します。
+- [Lab.kt](lab/Lab.kt) は Core の結果と設定を照合し、[apply.py](lab/apply.py) で組み込んだ IME 側の処理が未確定文字を変更します。確定済みのテキストは書き換えません。
+
+## 旧版 Sumire Lab 0.4
 
 [署名済みの更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51288395816/artifacts/17644081080) を解凍し、Sumire-Lab-Update.apk を開いて 0.3 を更新します。設定の再移行は不要です。
 
