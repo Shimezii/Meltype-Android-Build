@@ -1,5 +1,14 @@
 # Meltype-Android-Build
 
+## Sumire Lab 0.7 — 端末内の適応予測
+
+- 0.6のハッシュによる順位学習に加え、明示的に選択・確定した読みと候補の組を最大256件記憶し、短い読みから補完候補を生成します。
+- 同じ候補を2回以上選択すると、4文字以上のローマ字に対して近接キー・転置など1編集の訂正候補も出します。通常の先頭候補と自動確定の挙動は変更しません。
+- 直前に選んだ候補との組み合わせも限定的に記憶します。新規の予測モデルはネット不要で、Android KeystoreのAES-GCM鍵を用いてバックアップ対象外のアプリ専用ファイルに保存します。キーボード全体のデータ通信や既存辞書のストレージ方式を変更するものではありません。
+- スミレ本体の学習設定とLabの順位学習が有効な場合のみ動作します。Lab設定の「端末内の学習から候補を生成」で停止、「候補の順位・予測学習を消去」で消去できます。従来の設定、アプリID、署名を維持します。
+- 初回は個人予測モデルが空なので、使うほど候補が増えます。紛らわしい候補は選ばず通常変換を使用できます。
+- [GitHub Releases](https://github.com/Shimezii/Meltype-Android-Build/releases) に検証完了後のバージョン付きAPKを掲載します。
+
 ## Sumire Lab 0.6
 
 [Sumire-Lab-0.6.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-v0.6/Sumire-Lab-0.6.0.apk) して既存アプリへ上書きします。旧版の削除は不要です。[ZIP 版](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51321588157/artifacts/17658219733) も取得できます。今後のビルドは署名済み APK をバージョン番号付きのファイル名で GitHub Releases に掲載します。

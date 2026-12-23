@@ -16,11 +16,13 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private var previousWord=""
     private var selection:Pair<String,String>?=null
     private var selectionContext=""
+    private var selectionRaw=""
+    private fun adaptiveOn()=learningOn() && prefs.getBoolean("adaptive",true)
     private var canLearn=false
     private fun learningOn()=allowed && prefs.getBoolean("enabled",true) && prefs.getBoolean("personalRank",true)
     fun setLearningAllowed(value:Boolean){
         canLearn=value
-        if(!value){ previousWord=""; selection=null; selectionContext="" }
+        if(!value){ previousWord=""; selection=null; selectionContext=""; selectionRaw="" }
     }
     private fun safeWord(word:String)=word.length in 1..48 && word.all { it.isLetter() || it==' ' || it=='ー' }
     private fun learnable(input:String,c:Candidate)=c.sourceId==null && c.presentation==null &&
@@ -29,18 +31,22 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     fun prepareSelection(input:String,c:Candidate){
         selection=null
         selectionContext=""
+        selectionRaw=""
         if(!learningOn() || !canLearn || !learnable(input,c) || !safeWord(input))return
         selection=Words.normalize(input) to c.string
         selectionContext=previousWord
+        selectionRaw=trace.takeIf { it.first==input }?.second.orEmpty()
     }
-    fun endSelection(){selection=null;selectionContext=""}
+    fun endSelection(){selection=null;selectionContext="";selectionRaw=""}
     fun committed(text:String?,success:Boolean){
         val pending=selection
         val preceding=selectionContext
+        val raw=selectionRaw
         endSelection()
         if(!success || text==null){previousWord="";return}
         if(learningOn() && canLearn && pending!=null && text==pending.second){
             memory.learn(pending.first,pending.second,preceding)
+            if(adaptiveOn())LocalPrediction.learn(context,pending.first,raw,pending.second,preceding)
             previousWord=pending.second
         }else previousWord=""
     }
@@ -90,6 +96,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
                 InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
                 InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT)) return
         allowed = true
+        if(adaptiveOn())LocalPrediction.start(context)
         if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true)) Detector.start(context)
     }
 
@@ -179,9 +186,10 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val englishMore=if((prefs.getBoolean("englishPredict",true)||prefs.getBoolean("englishTypos",true)) && raw.length>=4 && (Words.normalize(input).any { it in 'a'..'z' } || english || core!=null)){
             Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
         }else emptyList()
-        val add=(listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+englishMore.take(3))
-            .filter { it!=input }.distinct().take(7)
+        val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
+        val standard=(listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
+            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+englishMore.take(3)).filter { it!=input }.distinct().take(7)
+        val add=(personal+standard).filter { it!=input }.distinct().take(10)
         if(add.isEmpty())return reorder(input,base)
         val extra=add.map { word ->
             base.firstOrNull { it.string==word && it.type.toInt()==9 && it.length.toInt()==input.length }

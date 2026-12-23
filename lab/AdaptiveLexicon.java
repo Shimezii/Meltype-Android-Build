@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package lab.sumire;
+
+import java.util.*;
+import java.io.*;
+
+/** Small on-device example-based predictor. No network or platform dependencies. */
+public final class AdaptiveLexicon {
+    static final int LIMIT=256;
+    private static final class Entry {
+        final String reading, raw, word;
+        String context;
+        int count, contextCount;
+        Entry(String r,String a,String w,String c,int n,int cn){
+            reading=r; raw=a; word=w; context=c; count=n; contextCount=cn;
+        }
+    }
+    private final List<Entry> entries=new ArrayList<>();
+    static boolean valid(String s){
+        return s!=null && s.length()>=1 && s.length()<=48 &&
+            s.codePoints().allMatch(c->Character.isLetter(c)||c==' '||c=='ー');
+    }
+    private static boolean roman(String s){return s.matches("[a-z]{1,48}");}
+    public synchronized void learn(String reading,String raw,String word,String previous){
+        if(!valid(reading)||!valid(word))return;
+        reading=Words.normalize(reading);
+        raw=Words.normalize(raw==null?"":raw);
+        if(!roman(raw))raw="";
+        if(!valid(previous))previous="";
+        Entry match=null;
+        for(Entry e:entries)if(e.reading.equals(reading)&&e.raw.equals(raw)&&e.word.equals(word)){match=e;break;}
+        if(match==null)match=new Entry(reading,raw,word,previous,0,0);
+        else entries.remove(match);
+        match.count=Math.min(30,match.count+1);
+        if(match.context.equals(previous))match.contextCount=Math.min(30,match.contextCount+1);
+        else if(!previous.isEmpty()){
+            if(match.contextCount<=1){ match.context=previous; match.contextCount=1; }
+            else match.contextCount--;
+        }
+        entries.add(match);
+        if(entries.size()>LIMIT)entries.remove(0);
+    }
+    public synchronized List<String> suggest(String reading,String raw,String previous,boolean typo){
+        if(!valid(reading))return Collections.emptyList();
+        String r=Words.normalize(reading), a=Words.normalize(raw==null?"":raw);
+        boolean useRaw=roman(a)&&a.length()>=3;
+        Map<String,Integer> result=new LinkedHashMap<>();
+        for(int i=entries.size()-1;i>=0;i--){
+            Entry e=entries.get(i);
+            boolean exact=r.equals(e.reading)||(useRaw&&a.equals(e.raw));
+            boolean prefix=(r.length()>=(roman(r)?3:2)&&e.reading.startsWith(r))||
+                (useRaw&&e.raw.startsWith(a));
+            boolean correction=typo&&e.count>=2&&useRaw&&a.length()>=4&&e.raw.length()>=4&&Words.oneEdit(a,e.raw);
+            if(!exact&&!prefix&&!correction)continue;
+            // Never replace composition; expose at most three suggestions.
+            int score=(exact?100:prefix?70:40)+Math.min(15,e.count*3);
+            if(previous!=null&&!previous.isEmpty()&&previous.equals(e.context))score+=Math.min(18,e.contextCount*6);
+            result.merge(e.word,score,Math::max);
+        }
+        return result.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed())
+            .limit(3).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toList());
+    }
+    public synchronized byte[] encode() throws IOException{
+        ByteArrayOutputStream b=new ByteArrayOutputStream();
+        try(DataOutputStream o=new DataOutputStream(b)){
+            o.writeInt(1);o.writeInt(entries.size());
+            for(Entry e:entries){
+                o.writeUTF(e.reading);o.writeUTF(e.raw);o.writeUTF(e.word);o.writeUTF(e.context);
+                o.writeInt(e.count);o.writeInt(e.contextCount);
+            }
+        }
+        return b.toByteArray();
+    }
+    public static AdaptiveLexicon decode(byte[] bytes) throws IOException{
+        if(bytes.length>262144)throw new IOException("size");
+        AdaptiveLexicon model=new AdaptiveLexicon();
+        try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes))){
+            if(in.readInt()!=1)throw new IOException("version");
+            int n=in.readInt();
+            if(n<0||n>LIMIT)throw new IOException("count");
+            for(int i=0;i<n;i++){
+                String r=in.readUTF(),a=in.readUTF(),w=in.readUTF(),c=in.readUTF();
+                int count=in.readInt(),cn=in.readInt();
+                if(!valid(r)||(!a.isEmpty()&&!roman(a))||!valid(w)||(!c.isEmpty()&&!valid(c))||
+                    count<1||count>30||cn<0||cn>30)throw new IOException("entry");
+                model.entries.add(new Entry(r,a,w,c,count,cn));
+            }
+            if(in.read()!=-1)throw new IOException("trailing");
+        }
+        return model;
+    }
+}

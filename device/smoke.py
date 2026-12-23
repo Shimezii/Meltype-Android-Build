@@ -160,3 +160,22 @@ if len(sys.argv)>1:
     shell('input','tap',*hits[-1])
     time.sleep(1)
     expect('software')
+
+    if '--no-adaptive' in sys.argv: sys.exit(0)
+    # Retrieve a learned word from an alias shorter than the stock English prefix limit.
+    # Restart the IME to require loading the encrypted model from disk.
+    time.sleep(3)
+    shell('am','force-stop','lab.editor')
+    shell('am','force-stop',pkg)
+    shell('ime','enable',ime)
+    shell('ime','set',ime)
+    fresh()
+    adb('logcat','-c')
+    type_word('sof')
+    assert 'adaptive-ok' in events(), 'Learned completion not restored'
+    hits=re.findall(r'predict (\d+) (\d+)',events())
+    assert hits, 'Learned completion not visible'
+    shell('input','tap',*hits[-1])
+    time.sleep(1)
+    expect('software')
+    print('PASS learned completion restored and selected offline',flush=True)

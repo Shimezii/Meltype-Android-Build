@@ -19,4 +19,13 @@ adb shell am force-stop lab.editor
 adb shell am force-stop "$pkg"
 echo '<map><boolean name="core" value="true" /><boolean name="mel" value="false" /></map>' | adb shell "run-as $pkg sh -c 'cat >shared_prefs/lab01.xml'"
 adb logcat -c
+adb shell svc wifi disable
+adb shell svc data disable
 python3 device/smoke.py core
+adb exec-out run-as "$pkg" cat no_backup/lab_prediction.v1 > "$RUNNER_TEMP/prediction.bin"
+python3 - "$RUNNER_TEMP/prediction.bin" <<'PY'
+import sys
+b=open(sys.argv[1],"rb").read()
+assert len(b)>28 and b"software" not in b
+print("Encrypted model persisted")
+PY

@@ -57,7 +57,7 @@ class LabActivity: Activity() {
             setBackgroundColor(Color.rgb(244,247,252))
             addView(column)
         })
-        label("Sumire Lab  0.6",26f)
+        label("Sumire Lab  0.7",26f)
         label("設定変更後はキーボードを閉じて開き直してください。")
         button("スミレの設定・配列・クリップボード") {
             startActivity(Intent(this,MainActivity::class.java))
@@ -85,9 +85,12 @@ class LabActivity: Activity() {
         toggle("englishTypos","英単語辞書で打ち間違い候補を出す",true)
         toggle("personalRank","選んだ候補を学習して順位を改善",true)
         label("スミレの学習設定に連動します。端末内に候補の照合用ハッシュと回数を保存します。パスワード欄・学習無効時は使いません。")
-        button("候補の順位学習を消去"){
+        toggle("adaptive","端末内の学習から候補を生成",true)
+        label("明示的に選んだ候補と読みを最大256組、端末内に暗号化保存。短い読み・誤打・直前の候補から提案します。順位学習とスミレの学習設定に連動します。")
+        button("候補の順位・予測学習を消去"){
+            LocalPrediction.clear(this)
             getSharedPreferences("lab_rank",MODE_PRIVATE).edit().clear().apply()
-            Toast.makeText(this,"順位学習を消去しました",Toast.LENGTH_SHORT).show()
+            Toast.makeText(this,"順位・予測学習を消去しました",Toast.LENGTH_SHORT).show()
         }
         val status=label("Meltype の状態を確認中")
         if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Detector.start(this)

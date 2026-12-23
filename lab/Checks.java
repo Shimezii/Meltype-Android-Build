@@ -1,6 +1,6 @@
 package lab.sumire;
 public class Checks {
-    public static void main(String[] args){
+    public static void main(String[] args) throws Exception{
         for(String pair:new String[]{"クワーティ QWERTY","くわ QWERTY","qwe QWERTY","ぎっと GitHub","andriod Android","gitjub GitHub","qwertt QWERTY","nihomgo 日本語","arigatouu ありがとう","nihngo 日本語","めあ me@example.invalid","あんど Android"}){
             String[] p=pair.split(" ");
             assert Words.suggest(p[0],"","めあ=me@example.invalid",true,true,false).contains(p[1]):pair;
@@ -61,6 +61,24 @@ public class Checks {
         assert Ranker.order(new int[]{0,0,40},false)[0]==0;
         assert Ranker.order(new int[]{0,Ranker.evidence(2,0,2),0},true)[0]==1;
         assert Ranker.evidence(2,3,2)>Ranker.evidence(2,0,2);
-        System.out.println("Live and suggestion checks passed");
+        AdaptiveLexicon personal=new AdaptiveLexicon();
+        assert personal.suggest("そｆ","sof","",true).isEmpty();
+        personal.learn("そｆｔｗ","softw","software","");
+        assert personal.suggest("そｆ","sof","",true).contains("software");
+        assert personal.suggest("そ","so","",true).isEmpty();
+        assert personal.suggest("そふｗ","sofw","",true).isEmpty();
+        personal.learn("そｆｔｗ","softw","software","");
+        assert personal.suggest("そふｗ","sofw","",true).contains("software");
+        assert personal.suggest("そふｗ","sofw","",false).isEmpty();
+        personal.learn("とうきょう","toukyou","東京都","出張");
+        personal.learn("とうきょう","toukyou","東京駅","旅行");
+        assert personal.suggest("とう","tou","出張",true).get(0).equals("東京都");
+        assert personal.suggest("とう","tou","旅行",true).get(0).equals("東京駅");
+        assert AdaptiveLexicon.decode(personal.encode()).suggest("とう","tou","旅行",true).get(0).equals("東京駅");
+        personal.learn("password123","","password123","");
+        assert personal.suggest("pass","pass","",true).isEmpty();
+        for(int i=0;i<300;i++)personal.learn("東京"+(char)(0x4e00+i),"","東京"+(char)(0x4e00+i),"");
+        assert AdaptiveLexicon.decode(personal.encode()).suggest("そｆ","sof","",true).isEmpty();
+        System.out.println("Live, suggestion, and local prediction checks passed");
     }
 }
