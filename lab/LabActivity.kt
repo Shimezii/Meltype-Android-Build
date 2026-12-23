@@ -86,7 +86,7 @@ class LabActivity: Activity() {
         })
     }
     private val titles=linkedMapOf("home" to "設定","ai" to "AI・日英判定","conversion" to "変換・入力補助",
-        "learning" to "個人学習","dictionary" to "短縮入力","layout" to "キー配列・外観","statistics" to "入力統計")
+        "learning" to "個人学習","dictionary" to "短縮入力","clipboard" to "クリップボード","layout" to "キー配列・外観","statistics" to "入力統計")
     private fun openUpstream(){startActivity(Intent(this,MainActivity::class.java))}
     private fun card(title:String,description:String,action:()->Unit){
         val row=LinearLayout(this).apply{
@@ -183,17 +183,19 @@ class LabActivity: Activity() {
             "conversion"->conversionPage()
             "learning"->learningPage()
             "dictionary"->dictionaryPage()
+            "clipboard"->clipboardPage()
             "layout"->layoutPage()
             "statistics"->statisticsPage()
             else->homePage()
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.11.1",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.12",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}
         card("短縮入力","メールアドレス、定型文、読みの登録"){go("dictionary")}
+        card("クリップボード","ピン留め・グループ名"){go("clipboard")}
         card("キー配列・外観","サイズ、スミレ本体の配列・テーマ"){go("layout")}
         card("入力統計","打鍵数、全キーの使用頻度、処理速度"){go("statistics")}
         section("その他")
@@ -230,6 +232,9 @@ class LabActivity: Activity() {
         }
         column.addView(aiGroup)
         hint("AI方式は排他的です。設定は選択したときだけ変更します。")
+        section("文脈")
+        slider("zenzLeftContext","Zenzの直前文脈（文字）",8,64,32)
+        hint("入力中の読みを除く直前の文脈を端末内で参照します。長くすると推論が重くなる場合があります。Nazunaは従来から最大64文字を参照します。")
         section("推論速度")
         slider("zenz_debounce_time_preference","Zenzの待ち時間（ms）",0,1024,300,upstream)
         hint("0msは待機なし。推論自体の処理時間は残ります。反映には入力方法の切り替えが必要です。")
@@ -272,6 +277,26 @@ class LabActivity: Activity() {
         } }
         toggle("learn","タップ位置を学習して境界を補正",false)
         hint("同じキーを12回以上タップすると補正を開始します。移動量はキー幅・高さの10%までです。")
+    }
+    private fun clipboardPage(){
+        val groups=ClipboardGroups(this)
+        hint("フローティングクリップボードの項目を長押しし、グループへ分類します。分類した項目はピン留めされます。")
+        hint("クリップボードの履歴・画像・貼り付けはスミレ本体の機能をそのまま使います。")
+        section("グループ名")
+        val editors=(0 until ClipboardGroups.COUNT).map{slot->
+            label("グループ "+(slot+1))
+            EditText(this).apply{
+                setText(groups.name(slot));setSingleLine(true)
+                filters=arrayOf(InputFilter.LengthFilter(24))
+                imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                column.addView(this)
+            }
+        }
+        button("グループ名を保存"){
+            editors.forEachIndexed{slot,edit->groups.rename(slot,edit.text.toString());edit.setText(groups.name(slot))}
+            Toast.makeText(this,"保存しました",Toast.LENGTH_SHORT).show()
+        }
+        button("クリップボード・ショートカットの詳細設定",::openUpstream)
     }
     private fun dictionaryPage(){
         hint("1行に「よみ=候補」を1組、最大100組。メールも登録できます。端末内に平文で保存されます。パスワードは登録しないでください。")

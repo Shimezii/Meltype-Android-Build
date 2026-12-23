@@ -32,9 +32,25 @@ public final class Words {
     // Only replace a whole composition for known, unambiguous technical spellings.
     private static final Map<String,String> exact = new HashMap<>();
     static {
-        for (String spelling : ("SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
+        for (String spelling : ("AI API UI UX URL SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
             exact.put(spelling.toLowerCase(Locale.ROOT),spelling);
         // Words such as "sata", "ram", "iso" and "rom" also start ordinary Japanese readings.
+    }
+
+    private static final String[] LETTER_NAMES = {
+        "えー","びー","しー","でぃー","いー","えふ","じー","えいち","あい","じぇー","けー","える","えむ",
+        "えぬ","おー","ぴー","きゅー","あーる","えす","てぃー","ゆー","ぶい","だぶりゅー","えっくす","わい","ぜっと"
+    };
+    private static final Map<String,String> acronymReadings = new LinkedHashMap<>();
+    static {
+        for(String word:new TreeSet<>(exact.values())){
+            if(!word.matches("[A-Z]{2,6}"))continue;
+            StringBuilder reading=new StringBuilder();
+            for(char c:word.toCharArray())reading.append(LETTER_NAMES[c-'A']);
+            acronymReadings.put(reading.toString(),word);
+        }
+        acronymReadings.put("えいあい","AI");
+        acronymReadings.put("えいぴーあい","API");
     }
 
     public static String canonical(String word) {
@@ -84,6 +100,14 @@ public final class Words {
             if(!code.isEmpty()&&(code.equals(kana)||code.equals(key)))found.add(line.substring(at+1).trim());
         }
         if(dictionary){
+            // Japanese words such as 愛 remain normal conversion candidates.
+            // Do not automatically rewrite ambiguous two-letter input.
+            if(kana.equals("あい") || kana.equals("えーあい") || kana.equals("えいあい")){
+                found.add("AI");
+                found.add("ai");
+            }
+            String acronym=acronymReadings.get(kana);
+            if(acronym!=null)found.add(acronym);
             String unit = Units.candidate(input);
             if(unit!=null)found.add(unit);
             if (key.equals("cfexpress") || key.equals("cf") || key.equals("cfa") || key.equals("cfb")
@@ -106,3 +130,4 @@ public final class Words {
         return out.subList(0,Math.min(out.size(),4));
     }
 }
+

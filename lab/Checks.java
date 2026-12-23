@@ -2,6 +2,12 @@ package lab.sumire;
 public class Checks {
     public static void main(String[] args) throws Exception{
         assert KeyUsage.KEYS.size()==52;
+        assert Words.suggest("あい","ai","",true,false,false).containsAll(java.util.List.of("AI","ai"));
+        assert Words.suggest("アイ","ai","",true,false,false).contains("AI");
+        assert Words.suggest("えーぴーあい","","",true,false,false).contains("API");
+        assert Words.suggest("えすえすでぃー","","",true,false,false).contains("SSD");
+        assert Words.display("あい","ai").equals("あい");
+        assert Words.suggest("あい","ai","",false,false,false).isEmpty();
         assert KeyUsage.preferenceKey("ja-letters","QWERTYKeySpace").equals("press.v1.ja-letters.Space");
         assert KeyUsage.preferenceKey("en-letters","QWERTYKeyShift")!=null;
         assert KeyUsage.preferenceKey("ja-symbols","QWERTYKeyA")!=null;

@@ -2,6 +2,7 @@
 from pathlib import Path
 from shutil import copy
 import sys
+from clipboard_patch import apply as patch_clipboard
 
 src = Path(__file__).resolve().parent
 root = Path(sys.argv[1])
@@ -26,15 +27,16 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
+patch_clipboard(package/'ime_service/floating_clipboard/FloatingClipboardView.kt')
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.11.1-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.11.1').replace('@string/title_activity_main','Sumire Lab 0.11.1'))
+replace(grad,'versionName "1.7.199"','versionName "0.12.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12').replace('@string/title_activity_main','Sumire Lab 0.12'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -44,7 +46,24 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.11.1</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12</string></resources>')
+
+# Zenz already supports context: widen the upstream eight-character lookback
+# only in normal non-private editors. Remove raw editor text from debug logging.
+replace(ime,'''    ): ZenzContext {
+        return try {''','''    ): ZenzContext {
+        if (!withContext(Dispatchers.Main.immediate) { labSafe() }) return ZenzContext("", "")
+        val labContextLimit=getSharedPreferences("lab01",0).getInt("zenzLeftContext",32).coerceIn(8,64)
+        return try {''')
+replace(ime,'''                    leftContext = leftContext,
+                    rawRightContext = rawRightContext,''','''                    leftContext = leftContext.takeLast(labContextLimit).dropWhile { Character.isLowSurrogate(it) },
+                    rawRightContext = rawRightContext,''')
+replace(ime,'''        val lengthToGetTextBeforeCursor = (8 + inputLength).coerceAtMost(64)''','''        val contextLength=getSharedPreferences("lab01",0).getInt("zenzLeftContext",32).coerceIn(8,64)
+        val lengthToGetTextBeforeCursor = (contextLength + inputLength.coerceIn(0,512)).coerceAtMost(576)''')
+replace(ime,'''        Timber.d("getLeftContext: inputLength [$inputLength] text: [$text]")''','')
+replace(ime,'''        Timber.d("getRightContext: inputLength [$inputLength] text: [$text]")''','')
+# Preserve the length of the composing suffix while including preceding lines.
+replace(ime, "        text.substringAfterLast('\\n')", "        text.replace('\\n',' ').replace('\\r',' ')")
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -216,6 +235,9 @@ if abi == 'x86_64':
     after(ime,'customScreenCandidateResult.value = input to candidates\n        candidatePublishVersion++','''
         val strip = mainLayoutBinding?.suggestionRecyclerView
         strip?.postDelayed({
+            if(input=="あい" && suggestionAdapter?.suggestions?.any { it.string=="AI" }==true &&
+                suggestionAdapter?.suggestions?.any { it.string=="ai" }==true)
+                android.util.Log.i("LabTestKey","ai-candidates")
             val target = if (input=="みり") "mm" else if(input!="software" && currentCandidateStripCandidates.any { it.string=="software" }) "software" else "QWERTY"
             val index = suggestionAdapter?.suggestions?.indexOfFirst { it.string==target } ?: -1
             if (index >= 0) {

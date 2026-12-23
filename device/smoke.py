@@ -71,6 +71,7 @@ assert field().get('text')=='QWERTY'
 type_word('ai')
 print('Continued',field().get('text'), events()[-250:],flush=True)
 assert field().get('text')=='QWERTYあい'
+assert 'ai-candidates' in events(), 'Both AI and ai candidates must be available without English mode'
 print('PASS QWERTY → くわ → QWERTY → あい')
 
 shell('input','swipe','990',keys['m'][1],'990',keys['m'][1],'65')
@@ -191,8 +192,23 @@ if len(sys.argv)>1:
         if 'model-load 復元済み' in events(): break
         time.sleep(.5)
     assert 'model-load 復元済み' in events(), events()[-1500:]
+    # Re-establish focus and coordinates after restarting the IME process.
+    tap(field())
+    time.sleep(2)
+    for line in events().splitlines():
+        if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
+            c,x,y=line.split()
+            if int(x)>0 and int(y)>0: keys[c]=(x,y)
     type_word('sof')
-    print('Restored fixture',events()[-1800:],flush=True)
+    for _ in range(12):
+        if 'adaptive-ok' in events(): break
+        time.sleep(.5)
+    if not field().get('text') and 'adaptive-ok' not in events():
+        tap(field())
+        time.sleep(2)
+        type_word('sof')
+    print('Restored fixture', [line for line in events().splitlines() if re.search('fixture raw=|model-load|adaptive-ok|predict ',line)][-30:],flush=True)
+    print('Restored editor text',repr(field().get('text')),flush=True)
     assert 'adaptive-ok' in events(), 'Learned completion not restored'
     hits=re.findall(r'predict (\d+) (\d+)',events())
     assert hits, 'Learned completion not visible'
