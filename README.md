@@ -1,5 +1,15 @@
 # Meltype-Android-Build
 
+## Sumire Lab 0.4
+
+[署名済みの更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51288395816/artifacts/17644081080) を解凍し、Sumire-Lab-Update.apk を開いて 0.3 を更新します。設定の再移行は不要です。
+
+「Lab 拡張を使う」を有効にし「Meltype Core（日英自動判定）」をオンにしてキーボードを開き直します。初期値はオフです。既存の辞書と SSD などの自動表示は独立したスイッチです。
+
+- 日本語 QWERTY で連続してタップした 3〜48 英字を、端末内の別プロセスで Meltype.Core の CompositionDetector に渡します。結果はスミレの先頭候補の次に追加します。直前・直後の確定文や個人学習は参照しません。カーソル移動や削除後の再解析、漢字変換、文章全体の自動置換は対象外です。
+- パスワード欄などでは送信せず、判定中に入力が変わった場合は古い応答を捨てます。起動失敗やタイムアウトでは通常の入力処理を続行します。再試行には IME のプロセス再起動が必要です。
+- [判定本体](core/Program.cs)・[プロセス管理](lab/CoreWorker.kt)・[候補統合](lab/Lab.kt)・[入力検証](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51288395816)
+
 ## Sumire Lab 0.3 以降
 
 [初回の署名登録と設定の引き継ぎ](docs/README.md#更新署名) を先に確認してください。実機用は publish ジョブの Sumire-Lab-Update.apk だけです。以降の更新では旧アプリを削除しません。
