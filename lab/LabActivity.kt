@@ -190,7 +190,7 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.12.2",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.12.3",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}

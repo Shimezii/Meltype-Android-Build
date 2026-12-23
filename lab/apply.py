@@ -35,8 +35,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.12.2-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.2').replace('@string/title_activity_main','Sumire Lab 0.12.2'))
+replace(grad,'versionName "1.7.199"','versionName "0.12.3-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.3').replace('@string/title_activity_main','Sumire Lab 0.12.3'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -46,7 +46,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.2</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.3</string></resources>')
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -120,8 +120,16 @@ replace(ime,'''currentCandidateStripCandidates = candidates
 # Preserve Lab candidates across alternate publishers, notably asynchronous Zenz strip updates.
 replace(ime,'''                currentCandidateStripCandidates = candidates
                 if (candidates.isEmpty()) {''','''                currentCandidateStripCandidates = if(input!=null)labCandidates(input,candidates) else candidates
-                if(input!=null && input==currentCandidateStripInput && candidates.isNotEmpty() && !isHenkan.get()){
-                    currentCandidateStripFullCandidates=labCandidates(input,currentCandidateStripFullCandidates)
+                if(input!=null && input==inputString.value && candidates.isNotEmpty() && !isHenkan.get() &&
+                    currentInputModeForSession==InputMode.ModeJapanese && !currentInputType.isPassword() &&
+                    !suppressSuggestions && dictionaryInputConnection==null && stringInTail.get().isEmpty() &&
+                    !isBunsetsuCursorMoveSessionActive() &&
+                    (qwertyMode.value==TenKeyQWERTYMode.TenKeyQWERTYRomaji || qwertyMode.value==TenKeyQWERTYMode.TenKeyQWERTY)){
+                    // An asynchronous short-list publisher may be the first result for this input.
+                    // Never reuse expanded candidates belonging to the preceding composition.
+                    currentCandidateStripFullCandidates=if(input==currentCandidateStripInput && currentCandidateStripFullCandidates.isNotEmpty())
+                        labCandidates(input,currentCandidateStripFullCandidates)
+                    else currentCandidateStripCandidates
                 }
                 if (candidates.isEmpty()) {''')
 replace(ime,'''                currentCandidateStripCandidates = candidates
@@ -255,13 +263,21 @@ if abi == 'x86_64':
             }
         }''')
 
+    # Observe the actual resolved content, including async Core and Zenz refresh paths.
+    after(ime,'        currentCandidateStripContent = content','''
+        val fixtureInput=inputString.value
+        if(currentCandidateStripInput==fixtureInput && lab.sumire.Words.dictionaryRaw(fixtureInput)=="gmail"){
+            val normalHas=content is CandidateStripContent.Candidates &&
+                content.candidates.any { it.string.equals("gmail",ignoreCase=true) }
+            val fullHas=fullContent is CandidateStripContent.Candidates &&
+                fullContent.candidates.any { it.string.equals("gmail",ignoreCase=true) }
+            android.util.Log.i("LabTestKey","gmail-state normal=$normalHas expanded=$fullHas")
+            if(normalHas && fullHas) android.util.Log.i("LabTestKey","gmail-both-lists")
+        }
+''')
     after(ime,'customScreenCandidateResult.value = input to candidates\n        candidatePublishVersion++','''
         val strip = mainLayoutBinding?.suggestionRecyclerView
         strip?.postDelayed({
-            if(inputString.value==input && (lab.sumire.Words.recoverMixed(input)=="gmail" || input=="gmail") &&
-                currentCandidateStripCandidates.any { it.string=="gmail" || it.string=="Gmail" } &&
-                currentCandidateStripFullCandidates.any { it.string=="gmail" || it.string=="Gmail" })
-                android.util.Log.i("LabTestKey","gmail-both-lists")
             if(input=="あい" && suggestionAdapter?.suggestions?.any { it.string=="AI" }==true &&
                 suggestionAdapter?.suggestions?.any { it.string=="ai" }==true)
                 android.util.Log.i("LabTestKey","ai-candidates")

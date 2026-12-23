@@ -16,6 +16,9 @@ public class Checks {
         assert Words.dictionaryRaw("そｆｔｗ").equals("softw");
         assert Words.dictionaryRaw("あい").isEmpty();
         assert Words.dictionaryRaw("https://example.com").isEmpty();
+        assert Words.suggest("Gmail","mail","",true,false,false).contains("gmail");
+        assert Words.suggest("gmail","mail","",true,false,false).contains("Gmail");
+        assert Words.suggest("ＧＭＡＩＬ","mail","",true,false,false).containsAll(java.util.List.of("gmail","Gmail"));
         assert Words.recoverMixed("ｇまいｌ").equals("gmail");
         assert Words.recoverMixed("そｆｔｗ").equals("softw");
         assert Words.recoverMixed("gmail").isEmpty();

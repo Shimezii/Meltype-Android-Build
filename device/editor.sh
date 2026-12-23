@@ -16,8 +16,10 @@ public class Typing extends android.app.Activity {
     android.widget.EditText field=new android.widget.EditText(this);
     field.setHint("Test");
     field.setInputType(getIntent().getIntExtra("inputType",1));
-    field.setImeOptions(getIntent().getIntExtra("imeOptions",0)
-        | (getIntent().getBooleanExtra("private",false) ? android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0));
+    if(getIntent().hasExtra("imeOptions") || getIntent().getBooleanExtra("private",false)){
+      field.setImeOptions(getIntent().getIntExtra("imeOptions",field.getImeOptions())
+          | (getIntent().getBooleanExtra("private",false) ? android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0));
+    }
     setContentView(field,new android.view.ViewGroup.LayoutParams(-1,480));
   }
 }

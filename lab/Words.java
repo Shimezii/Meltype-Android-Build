@@ -136,7 +136,7 @@ public final class Words {
                 found.add("AI");
                 found.add("ai");
             }
-            if(key.equals("gmail") || kana.equals("じーめーる") || recoverMixed(kana).equals("gmail")){
+            if(key.equals("gmail") || kana.equals("gmail") || kana.equals("じーめーる") || recoverMixed(kana).equals("gmail")){
                 found.add("gmail");
                 found.add("Gmail");
             }

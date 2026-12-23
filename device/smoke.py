@@ -119,15 +119,39 @@ if len(sys.argv)>1:
         actual=field().get('text')
         print('Preview',repr(actual),'expected',repr(value),flush=True)
         assert actual==value, actual
-    def fresh(private=False,input_type=1,ime_options=0):
+    def refresh_keys(require_layout=False):
+        latest={}
+        for line in events().splitlines():
+            if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
+                c,x,y=line.split()
+                if int(x)>0 and int(y)>0: latest[c]=(x,y)
+        if len(latest)==26:
+            keys.update(latest)
+            return True
+        return not require_layout
+    def wait_keyboard():
+        # The process/model can be ready before the input view is laid out.
+        # Never use the previous process's coordinates after an IME restart.
+        for _ in range(6):
+            if refresh_keys(require_layout=True): return
+            tap(field())
+            time.sleep(2)
+            if 'PopupWindow:' in shell('dumpsys','window','windows'):
+                shell('input','tap','984','2170')
+                time.sleep(2)
+        assert refresh_keys(require_layout=True), 'Keyboard layout unavailable after restart'
+    def fresh(private=False,input_type=1,ime_options=None):
         shell('am','force-stop','lab.editor')
-        shell('am','start','-W','-n','lab.editor/.Typing','--ez','private',str(private).lower(),'--ei','inputType',str(input_type),'--ei','imeOptions',str(ime_options))
+        args=['--ez','private',str(private).lower(),'--ei','inputType',str(input_type)]
+        if ime_options is not None: args+=['--ei','imeOptions',str(ime_options)]
+        shell('am','start','-W','-n','lab.editor/.Typing',*args)
         time.sleep(2)
         tap(field())
         time.sleep(3)
         if 'PopupWindow:' in shell('dumpsys','window','windows'):
             shell('input','tap','984','2170')
             time.sleep(2)
+        refresh_keys()
     expect('software')
     fresh()
     type_word('githubno')
@@ -155,20 +179,28 @@ if len(sys.argv)>1:
     time.sleep(2)
     expect('SSDのかかく')
 
-    fresh()
-    type_word('gmail')
-    for _ in range(10):
-        if 'gmail-both-lists' in events(): break
-        time.sleep(.5)
-    assert 'gmail-both-lists' in events(), 'Gmail missing from normal or expanded candidate list'
-    print('PASS Gmail in both candidate lists')
-    fresh(private=True)
+    def check_gmail(name):
+        # Validate every case against its own current editor, not a stale log line.
+        for line in events().splitlines():
+            if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
+                c,x,y=line.split()
+                if int(x)>0 and int(y)>0: keys[c]=(x,y)
+        type_word('gmail')
+        for _ in range(20):
+            if 'gmail-both-lists' in events(): break
+            time.sleep(.5)
+        log=events()
+        print(name,'Gmail preview',repr(field().get('text')),flush=True)
+        if 'gmail-both-lists' not in log:
+            print('Gmail fixture tail:',log[-2500:],flush=True)
+        assert 'gmail-both-lists' in log, name+' Gmail missing from normal or expanded candidate list'
     adb('logcat','-c')
-    type_word('gmail')
-    for _ in range(10):
-        if 'gmail-both-lists' in events(): break
-        time.sleep(.5)
-    assert 'gmail-both-lists' in events(), 'Gmail missing in no-personalized-learning editor'
+    fresh()
+    check_gmail('Normal editor')
+    print('PASS Gmail in both candidate lists')
+    adb('logcat','-c')
+    fresh(private=True)
+    check_gmail('No personalized learning')
     assert 'fixture raw=' not in events(), 'Private editor retained a raw key trace'
     print('PASS read-only Gmail candidate in both lists, with learning prohibited')
 
@@ -178,16 +210,7 @@ if len(sys.argv)>1:
         adb('logcat','-c')
         fresh(input_type=input_type,ime_options=ime_options)
         assert 'editor-policy READ_ONLY' in events(), name+' restricted editor policy'
-        # The input action may alter key geometry; use the latest layout coordinates.
-        for line in events().splitlines():
-            if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
-                c,x,y=line.split()
-                if int(x)>0 and int(y)>0: keys[c]=(x,y)
-        type_word('gmail')
-        for _ in range(10):
-            if 'gmail-both-lists' in events(): break
-            time.sleep(.5)
-        assert 'gmail-both-lists' in events(), name+' Gmail missing from normal or expanded candidates'
+        check_gmail(name)
         assert 'fixture raw=' not in events(), name+' retained raw key trace'
         print('PASS '+name+' flags: read-only Gmail candidate, no raw key trace',flush=True)
 
@@ -228,21 +251,25 @@ if len(sys.argv)>1:
         if 'model-load 復元済み' in events(): break
         time.sleep(.5)
     assert 'model-load 復元済み' in events(), events()[-1500:]
-    # Re-establish focus and coordinates after restarting the IME process.
+    # Re-establish focus and wait for the real layout after restarting the IME.
     tap(field())
     time.sleep(2)
-    for line in events().splitlines():
-        if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
-            c,x,y=line.split()
-            if int(x)>0 and int(y)>0: keys[c]=(x,y)
+    wait_keyboard()
     type_word('sof')
     for _ in range(12):
         if 'adaptive-ok' in events(): break
         time.sleep(.5)
-    if not field().get('text') and 'adaptive-ok' not in events():
+    if field().get('text') in ('','Test',None) and 'adaptive-ok' not in events():
         tap(field())
         time.sleep(2)
+        if 'PopupWindow:' in shell('dumpsys','window','windows'):
+            shell('input','tap','984','2170')
+            time.sleep(2)
+        wait_keyboard()
         type_word('sof')
+        for _ in range(12):
+            if 'adaptive-ok' in events(): break
+            time.sleep(.5)
     print('Restored fixture', [line for line in events().splitlines() if re.search('fixture raw=|model-load|adaptive-ok|predict ',line)][-30:],flush=True)
     print('Restored editor text',repr(field().get('text')),flush=True)
     assert 'adaptive-ok' in events(), 'Learned completion not restored'
