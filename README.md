@@ -1,6 +1,12 @@
 # Meltype-Android-Build
 
-## Sumire Lab 0.1
+## Sumire Lab 0.2
+
+[ARM64 APK](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51263936472/artifacts/17635221084) は日本時間 2026年12月30日15時37分頃まで取得できます。[端末テストとビルド](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51263936472) は両方成功しています。
+
+0.1 と別のアプリです。ローマ字配列を選択し、Lab の「SSD などを入力中に英字で表示」を有効にすると、ssd は未確定の SSD に変わります。Words.java の display が自動表示、suggest が追加候補を担当します。英語判定辞書の全単語が自動表示対象になるわけではありません。テストでは日本語の入力欄に s、s、d と打って SSD が出ることを確認しました。固定署名は未設定で、0.1 用署名スクリプトの対象外です。
+
+## 旧版 Sumire Lab 0.1
 
 このブランチはスミレを使った入力支援の試験版です。初版と Meltype は main ブランチに残しています。
 
