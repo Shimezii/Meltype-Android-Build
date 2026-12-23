@@ -178,14 +178,24 @@ if len(sys.argv)>1:
     if '--no-adaptive' in sys.argv: sys.exit(0)
     # Retrieve a learned word from an alias shorter than the stock English prefix limit.
     # Restart the IME to require loading the encrypted model from disk.
-    time.sleep(3)
+    for _ in range(20):
+        if 'model-saved' in events() and 'learn-accepted' in events(): break
+        time.sleep(.5)
+    print("Learning fixture",events()[-1500:],flush=True)
+    assert 'learn-accepted' in events(), 'Explicit candidate did not enter learning'
+    assert 'model-saved' in events(), 'Encrypted save did not finish'
     shell('am','force-stop','lab.editor')
     shell('am','force-stop',pkg)
     shell('ime','enable',ime)
     shell('ime','set',ime)
-    fresh()
     adb('logcat','-c')
+    fresh()
+    for _ in range(20):
+        if 'model-load 復元済み' in events(): break
+        time.sleep(.5)
+    assert 'model-load 復元済み' in events(), events()[-1500:]
     type_word('sof')
+    print('Restored fixture',events()[-1800:],flush=True)
     assert 'adaptive-ok' in events(), 'Learned completion not restored'
     hits=re.findall(r'predict (\d+) (\d+)',events())
     assert hits, 'Learned completion not visible'

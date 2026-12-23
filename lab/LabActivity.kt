@@ -57,7 +57,7 @@ class LabActivity: Activity() {
             setBackgroundColor(Color.rgb(244,247,252))
             addView(column)
         })
-        label("Sumire Lab  0.8",26f)
+        label("Sumire Lab  0.9",26f)
         label("設定変更後はキーボードを閉じて開き直してください。")
         button("スミレの設定・配列・クリップボード") {
             startActivity(Intent(this,MainActivity::class.java))
@@ -74,6 +74,28 @@ class LabActivity: Activity() {
         toggle("core","Meltype Core（日英自動判定）",false)
         toggle("realtime","日英の判定を入力欄に反映",true)
         label("Core がオンのとき、日本語QWERTYの未確定文字を自動で切り替えます。入力欄への反映をオフにすると候補のみになります。")
+        label("ローカルAI：Zenz",21f)
+        val upstream=androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        val nazuna="enable_joint_ime_reranker_preference"
+        val zenz="enable_ai_conversion_zenz_preference"
+        val rerank="enable_zenz_rerank_preference"
+        val aiGroup=RadioGroup(this)
+        val modes=listOf("Nazuna（標準のAI順位補正）","Zenz（AI変換候補を追加）","Zenz（AI候補順位補正）","AI補助を使わない")
+        for(name in modes)aiGroup.addView(RadioButton(this).apply { id=View.generateViewId();text=name })
+        val activeMode=when{
+            upstream.getBoolean(nazuna,true)->0
+            upstream.getBoolean(zenz,false)&&upstream.getBoolean(rerank,false)->2
+            upstream.getBoolean(zenz,false)->1
+            else->3
+        }
+        aiGroup.check(aiGroup.getChildAt(activeMode).id)
+        aiGroup.setOnCheckedChangeListener { _,id ->
+            val index=(0 until aiGroup.childCount).firstOrNull{aiGroup.getChildAt(it).id==id} ?: 3
+            upstream.edit().putBoolean(nazuna,index==0).putBoolean(zenz,index in 1..2)
+                .putBoolean(rerank,index==2).apply()
+        }
+        column.addView(aiGroup)
+        label("NazunaとZenzは本体仕様上、同時に自動変換できません。選択時だけ本体の設定を変更します。モデルの読み込み元・スレッド数などはスミレ本体設定で調整できます。")
         label("変換候補",21f)
         toggle("candidateInk","候補を文字種別に色分け",true)
         label("青：英字　紫：日英混在　オレンジ：読み訂正。日本語と選択中の候補は従来色。")
@@ -159,6 +181,7 @@ class LabActivity: Activity() {
             panel.addView(TextView(this).apply{
                 text="打鍵 $n   削除 $d   削除率 "+(100L*d/maxOf(1,n+d))+"%\n連続入力中の概算 "+(if(ms>1000) (60000L*n/ms).toString() else "—")+" 打鍵/分"
             })
+            panel.addView(TextView(this).apply { text="端末学習："+LocalPrediction.status+"\n"+LabMetrics.summary() })
             val peak=('a'..'z').maxOf{prefs.getInt("heat$it",0)}.coerceAtLeast(1)
             for(row in listOf("qwertyuiop","asdfghjkl","zxcvbnm")){
                 val line=LinearLayout(this)
@@ -177,7 +200,7 @@ class LabActivity: Activity() {
         button("タップ学習と統計を消去"){
             val edit=prefs.edit()
             prefs.all.keys.filter{it.startsWith("heat")||it.matches(Regex("k[0-9][a-z][xy]?"))||it in listOf("active","strokes","deletes")}.forEach{edit.remove(it)}
-            edit.apply(); refresh()
+            edit.apply(); LabMetrics.clear(); refresh()
         }
     }
 }

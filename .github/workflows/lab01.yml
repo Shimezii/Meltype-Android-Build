@@ -1,4 +1,4 @@
-name: Sumire Lab 0.8
+name: Sumire Lab 0.9
 on:
   push:
     branches: [sumire-lab-v01]
@@ -114,6 +114,7 @@ jobs:
           if grep -q 'libMeltypeNative.so' "$RUNNER_TEMP/files"; then exit 1; fi
           grep 'liblabcore.so' "$RUNNER_TEMP/files"
           grep 'assets/lab/english.txt' "$RUNNER_TEMP/files"
+          grep 'ggml-model-Q5_K_M.gguf' "$RUNNER_TEMP/files"
       - uses: actions/upload-artifact@v7
         with:
           name: internal-only-do-not-install

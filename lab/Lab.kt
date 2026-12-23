@@ -26,7 +26,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     }
     private fun safeWord(word:String)=word.length in 1..48 && word.all { it.isLetter() || it==' ' || it=='ー' }
     private fun learnable(input:String,c:Candidate)=c.sourceId==null && c.presentation==null &&
-        c.type.toInt() in 1..9 && c.effectiveLength==input.length && c.commitText==c.string &&
+        c.type.toInt() in 1..9 && (c.effectiveLength==input.length || c.type.toInt()==9) && c.commitText==c.string &&
         safeWord(c.string)
     fun prepareSelection(input:String,c:Candidate){
         selection=null
@@ -178,7 +178,13 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         edit.putInt(key,prefs.getInt(key,0)+1)
     }
     fun enrich(input:String, base:List<Candidate>):List<Candidate> {
-        if (!allowed || input.isBlank() || input.length>48 || base.isEmpty()) return base
+        if (!allowed || input.isBlank() || input.length>48) return base
+        if (!prefs.getBoolean("stats",false)) return enrichInternal(input,base)
+        val begin=android.os.SystemClock.elapsedRealtimeNanos()
+        return try { enrichInternal(input,base) }
+        finally { LabMetrics.record(android.os.SystemClock.elapsedRealtimeNanos()-begin) }
+    }
+    private fun enrichInternal(input:String, base:List<Candidate>):List<Candidate> {
         val raw=trace.takeIf { it.first==input }?.second.orEmpty()
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val core=result?.takeIf { coreOn() && raw.isNotEmpty() && it!=input }
@@ -187,14 +193,14 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
         }else emptyList()
         val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
-        val standard=(listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
+        val standard=if(base.isEmpty())emptyList() else (listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
             prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+englishMore.take(3)).filter { it!=input }.distinct().take(7)
         val add=(personal+standard).filter { it!=input }.distinct().take(10)
         if(add.isEmpty())return reorder(input,base)
         val extra=add.map { word ->
             base.firstOrNull { it.string==word && it.type.toInt()==9 && it.length.toInt()==input.length }
                 ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
-        }.filter { it.string!=base.first().string }
+        }.filter { it.string!=base.firstOrNull()?.string }
         if(extra.isEmpty())return reorder(input,base)
         return reorder(input,base.take(1)+extra+base.drop(1).filterNot { it.type.toInt()==9 && it.effectiveLength==input.length && extra.any { x->x.string==it.string } })
     }
