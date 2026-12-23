@@ -29,10 +29,3 @@ b=open(sys.argv[1],"rb").read()
 assert len(b)>28 and b"software" not in b
 print("Encrypted model persisted")
 PY
-
-# Test Japanese vowel remapping separately without changing the standard smoke tests.
-adb shell am force-stop lab.editor
-adb shell am force-stop "$pkg"
-echo '<map><int name="vowelLayout" value="2" /></map>' | adb shell "run-as $pkg sh -c 'cat >shared_prefs/lab01.xml'"
-adb logcat -c
-python3 device/smoke.py --layout-only

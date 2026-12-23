@@ -149,19 +149,6 @@ class LabActivity: Activity() {
                 Toast.makeText(this,"保存しました",Toast.LENGTH_SHORT).show()
             }
         }
-        label("日本語ローマ字配列",21f)
-        val layouts=listOf("標準 QWERTY","母音を右側上段（4キー変更）","母音を右側中段（10キー変更）")
-        val group=RadioGroup(this)
-        for((i,name) in layouts.withIndex()){
-            group.addView(RadioButton(this).apply { id=View.generateViewId(); text=name })
-        }
-        group.check(group.getChildAt(prefs.getInt("vowelLayout",0).coerceIn(0,2)).id)
-        group.setOnCheckedChangeListener { _,id ->
-            val index=(0 until group.childCount).firstOrNull { group.getChildAt(it).id==id } ?: 0
-            prefs.edit().putInt("vowelLayout",index).apply()
-        }
-        column.addView(group)
-        label("英語モード・数字・記号の配列は変わりません。リマップ中は既存のタップ位置学習を一時停止します。")
         label("縦画面のローマ字配列",21f)
         toggle("size","サイズを上書き",false)
         slider("height","高さ（dp）",200,380,280)

@@ -28,9 +28,6 @@ target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
 for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
-q_module=root/'qwerty_keyboard/src/main/java/lab/sumire'
-q_module.mkdir(parents=True,exist_ok=True)
-copy(src/'VowelLayout.java',q_module)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
@@ -116,27 +113,6 @@ after(ime,'val editTarget = sizeEditTarget(mode)\n        val independentTarget 
                 return legacy.copy(qwertyHeightPref=prefs.getInt("height",280).coerceIn(200,380),
                     qwertyWidthPref=prefs.getInt("width",100).coerceIn(75,100))
         }''')
-# Japanese-only letter permutation. Preserve physical symbol variations, number and English layers.
-after(q,'    private var requestedGlideMode = false','''
-    private val labPrefs by lazy { context.getSharedPreferences("lab01",0) }
-    private var labRenderedProfile=0
-    private fun labProfile():Int = if (romajiModeState.value && qwertyMode.value==QWERTYMode.Default) labRenderedProfile else 0
-    fun refreshLabLayout(){
-        if(qwertyMode.value==QWERTYMode.Default) attachDefaultKeyLabels()
-    }
-    private fun labLetter(c:Char?):Char? = c?.let { lab.sumire.VowelLayout.remap(it,labProfile()) }
-''')
-after(q,'    private fun attachDefaultKeyLabels() {','''
-        labRenderedProfile=if(romajiModeState.value && labPrefs.getBoolean("enabled",true)) labPrefs.getInt("vowelLayout",0).coerceIn(0,2) else 0
-''')
-after(ime,'syncRuntimeInputPreferences()\n        mainLayoutBinding?.morseViewOrNull?.let(::configureMorseView)','        updateQwertyOnActiveSurface { refreshLabLayout() }')
-replace(q,'''val buttons = if (romajiModeState.value) defaultQWERTYButtonsRoman else defaultQWERTYButtons
-        for (i in buttons.indices) {
-            buttons[i].text = chars[i].toString()''','''val buttons = if (romajiModeState.value) defaultQWERTYButtonsRoman else defaultQWERTYButtons
-        for (i in buttons.indices) {
-            buttons[i].text = labLetter(chars[i]).toString()''')
-replace(q,'                tap = info.tap,\n                cap = info.capChar,','                tap = labLetter(info.tap),\n                cap = labLetter(info.capChar),')
-# Do not mix touch learning from two layouts. Reuse normal geometry only.
 # Keep candidate selection styling and normal palette. Only tint non-highlighted normal candidates.
 after(adapter,'        holder.itemView.isPressed = isHighlighted','''
         if (allowYomi && !isHighlighted && !isFormula && floatingPanelWidth<=0 &&
@@ -161,7 +137,7 @@ replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
 
     private fun findButtonUnder(x: Int, y: Int): View? {
         val original = originalButtonUnder(x,y) ?: return null
-        if (!geometry.isDefault || labOffset == null || qwertyMode.value != QWERTYMode.Default || labProfile()!=0) return original
+        if (!geometry.isDefault || labOffset == null || qwertyMode.value != QWERTYMode.Default) return original
         return runCatching {
             val ch = (original as? QWERTYButton)?.glideKeyCharOrNull() ?: return original
             if (ch !in 'a'..'z') return original
@@ -175,7 +151,7 @@ replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
 
     private fun originalButtonUnder(x: Int, y: Int): View? {''')
 after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
-        if (!isCursorMode && geometry.isDefault && qwertyMode.value == QWERTYMode.Default && labProfile()==0 &&
+        if (!isCursorMode && geometry.isDefault && qwertyMode.value == QWERTYMode.Default &&
             (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
             runCatching {
                 val x = event.getX(event.actionIndex)
