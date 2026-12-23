@@ -1,0 +1,96 @@
+name: Retest and publish 0.4
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/retest04.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: android-actions/setup-android@v4
+      - name: Fetch exact emulator build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17644185416/zip > test.zip
+          echo 'd26a65126282f06404d858d7defe47e0644811759fabb6fbae4d6e683ff81cd6  test.zip' | sha256sum -c -
+          unzip test.zip candidate.apk
+          bash device/editor.sh
+      - name: Enable virtual device
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          profile: pixel_6
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install candidate.apk
+            adb install editor.apk
+            bash device/test.sh
+      - name: Diagnose emulator
+        if: failure()
+        run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/sumire-lab-v01' && github.repository == 'Shimezii/Meltype-Android-Build'
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: sign
+      - name: Check pinned ARM64 artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17643695703/zip > arm.zip
+          echo 'b2042796bd08babc248a6e2eab48c1cd9006c4f6823daf0c09b50a6478eea8fd  arm.zip' | sha256sum -c -
+          unzip arm.zip candidate.apk -d staging
+      - name: Verify ARM64 candidate
+        run: |
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify staging/candidate.apk
+          "$bt/aapt" dump badging staging/candidate.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='1034'" "$RUNNER_TEMP/info"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
+      - name: Sign with the owner's persistent key
+        env:
+          SUMIRE_SIGNING_KEY: ${{ secrets.SUMIRE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUMIRE_SIGNING_KEY" ]; then
+            echo "::error::Set SUMIRE_SIGNING_KEY once. See docs/README.md. No temporary signing fallback."
+            exit 1
+          fi
+          umask 077
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          /usr/bin/python3 sign/material.py "$temp"
+          unset SUMIRE_SIGNING_KEY
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --key "$temp/key.pk8" --cert "$temp/cert.der" --out Sumire-Lab-Update.apk staging/candidate.apk
+          "$signer" verify --print-certs Sumire-Lab-Update.apk > "$temp/verified"
+          fp=$(sha256sum "$temp/cert.der" | cut -d' ' -f1)
+          test "$fp" = "8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98"
+          grep -F "Signer #1 certificate SHA-256 digest: $fp" "$temp/verified" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Sumire-Lab-Update.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sumire-Lab-Update
+          path: Sumire-Lab-Update.apk
+          retention-days: 14
+          if-no-files-found: error

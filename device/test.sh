@@ -15,6 +15,7 @@ assert data["heata"] == 2 and data["heati"] == 2 and data["heatk"] == 1
 assert data["k1a"] >= 1 and data["k1i"] >= 1
 PY
 
+adb shell am force-stop lab.editor
 adb shell am force-stop "$pkg"
 echo '<map><boolean name="core" value="true" /><boolean name="mel" value="false" /></map>' | adb shell "run-as $pkg sh -c 'cat >shared_prefs/lab01.xml'"
 adb logcat -c
