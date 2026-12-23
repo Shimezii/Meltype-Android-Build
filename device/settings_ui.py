@@ -1,0 +1,66 @@
+"""Only run against the disposable emulator with the test build."""
+import re
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+
+pkg="com.kazumaproject.markdownhelperkeyboard.shimezii.lab"
+
+def adb(*args):
+    return subprocess.check_output(["adb",*args],text=True,timeout=45)
+
+def tree():
+    adb("shell","uiautomator","dump","/sdcard/settings.xml")
+    return ET.fromstring(adb("exec-out","cat","/sdcard/settings.xml"))
+
+def find(label, attribute="text", scroll=False):
+    for i in range(4 if scroll else 2):
+        node=next((n for n in tree().iter() if n.get(attribute)==label),None)
+        if node is not None:return node
+        if scroll:adb("shell","input","swipe","540","1800","540","650","300")
+        time.sleep(.5)
+    raise AssertionError(f"Missing setting: {label}")
+
+def tap(label,attribute="text",scroll=False):
+    node=find(label,attribute,scroll)
+    x,y,r,b=map(int,re.findall(r"\d+",node.get("bounds","")))
+    adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
+    time.sleep(.5)
+
+def back():
+    tap("設定へ戻る","content-desc")
+    find("AI・日英判定")
+
+adb("shell","am","force-stop","lab.editor")
+adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity")
+time.sleep(2)
+tap("AI・日英判定")
+find("Meltype Core（日英自動判定）")
+find("Zenzの待ち時間（ms）","content-desc",True)
+back()
+tap("変換・入力補助")
+name="候補を文字種別に色分け"
+before=find(name).get("checked")
+tap(name)
+assert find(name).get("checked")!=before
+back()
+tap("変換・入力補助")
+assert find(name).get("checked")!=before
+tap(name)
+assert find(name).get("checked")==before
+back()
+tap("個人学習")
+find("選んだ候補を学習して順位を改善")
+back()
+tap("短縮入力")
+find("短縮入力を保存",scroll=True)
+back()
+tap("キー配列・外観",scroll=True)
+find("サイズを上書き")
+back()
+tap("入力統計",scroll=True)
+find("打鍵数とキー別の回数を記録")
+tap("すべてのキーを表示（52）",scroll=True)
+find("上位10キーだけ表示",scroll=True)
+back()
+print("PASS settings navigation, persisted toggle, all-key statistics and Zenz delay control")

@@ -2,80 +2,175 @@
 package lab.sumire
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputFilter
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity
 
+/** Settings pages share the original preference keys; navigation never resets user data. */
 class LabActivity: Activity() {
     private val prefs by lazy { getSharedPreferences("lab01",MODE_PRIVATE) }
+    private val upstream by lazy { androidx.preference.PreferenceManager.getDefaultSharedPreferences(this) }
     private lateinit var column:LinearLayout
+    private var screen="home"
+    private var pendingCodes:EditText?=null
+    private val dark get()=(resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES
+    private val ink get()=if(dark)Color.rgb(231,235,241) else Color.rgb(28,39,52)
+    private val muted get()=if(dark)Color.rgb(173,185,201) else Color.rgb(85,101,118)
+    private val surface get()=if(dark)Color.rgb(39,47,59) else Color.WHITE
+    private val background get()=if(dark)Color.rgb(23,29,38) else Color.rgb(241,244,249)
+    private val accent get()=if(dark)Color.rgb(150,194,255) else Color.rgb(36,88,150)
     private fun dp(i:Int)=(resources.displayMetrics.density*i).toInt()
+    private fun rounded(color:Int,radius:Int=14)=GradientDrawable().apply{
+        setColor(color);cornerRadius=dp(radius).toFloat()
+    }
     private fun label(s:String,size:Float=15f)=TextView(this).also {
-        it.text=s; it.textSize=size; it.setTextColor(Color.rgb(31,45,69))
+        it.text=s; it.textSize=size; it.setTextColor(ink)
         it.setPadding(0,dp(10),0,dp(6)); column.addView(it)
     }
+    private fun hint(s:String)=label(s,13f).apply{setTextColor(muted)}
+    private fun section(s:String)=label(s,18f).apply{setTypeface(null,Typeface.BOLD)}
     private fun toggle(id:String,title:String,default:Boolean) {
-        column.addView(android.widget.Switch(this).apply {
+        column.addView(Switch(this).apply {
             text=title; textSize=16f; minHeight=dp(50)
+            setTextColor(ink)
             isChecked=prefs.getBoolean(id,default)
             setOnCheckedChangeListener { _,v -> prefs.edit().putBoolean(id,v).apply() }
         })
     }
     private fun button(title:String, action:()->Unit){
-        column.addView(Button(this).apply { text=title; setOnClickListener { action() } })
+        column.addView(Button(this).apply { text=title; isAllCaps=false; minHeight=dp(48); setOnClickListener { action() } })
     }
-    private fun slider(key:String,title:String,lo:Int,hi:Int,initial:Int) {
+    private fun confirm(message:String,action:()->Unit){
+        AlertDialog.Builder(this).setMessage(message).setNegativeButton("キャンセル",null)
+            .setPositiveButton("消去"){_,_->action()}.show()
+    }
+    private fun slider(key:String,title:String,lo:Int,hi:Int,initial:Int,store:SharedPreferences=prefs) {
         val caption=label(title)
         val bar=SeekBar(this)
         bar.max=hi-lo
-        bar.progress=prefs.getInt(key,initial).coerceIn(lo,hi)-lo
+        bar.progress=store.getInt(key,initial).coerceIn(lo,hi)-lo
         caption.text=title+"  "+(bar.progress+lo)
+        bar.contentDescription=title
         bar.setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(b:SeekBar,v:Int,user:Boolean){
                 caption.text=title+"  "+(v+lo)
-                if(user)prefs.edit().putInt(key,v+lo).apply()
+                if(user)store.edit().putInt(key,v+lo).apply()
             }
             override fun onStartTrackingTouch(b:SeekBar){}
             override fun onStopTrackingTouch(b:SeekBar){}
         })
         column.addView(bar)
     }
-    override fun onCreate(savedInstanceState:Bundle?) {
-        super.onCreate(savedInstanceState)
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE)
-        column=LinearLayout(this).apply{
-            orientation=LinearLayout.VERTICAL
-            setPadding(dp(18),dp(38),dp(18),dp(48))
-            isFocusableInTouchMode=true
-        }
-        setContentView(ScrollView(this).apply{
-            setBackgroundColor(Color.rgb(244,247,252))
-            addView(column)
-        })
-        label("Sumire Lab  0.10",26f)
-        label("設定変更後はキーボードを閉じて開き直してください。")
-        button("スミレの設定・配列・クリップボード") {
-            startActivity(Intent(this,MainActivity::class.java))
-        }
-        button("入力方法を切り替える"){
-            getSystemService(android.view.inputmethod.InputMethodManager::class.java).showInputMethodPicker()
-        }
+    private fun testField(){
         column.addView(EditText(this).apply {
             hint="ここで入力を試す"
             isSaveEnabled=false
             contentDescription="Lab input"
         })
+    }
+    private val titles=linkedMapOf("home" to "設定","ai" to "AI・日英判定","conversion" to "変換・入力補助",
+        "learning" to "個人学習","dictionary" to "短縮入力","layout" to "キー配列・外観","statistics" to "入力統計")
+    private fun openUpstream(){startActivity(Intent(this,MainActivity::class.java))}
+    private fun card(title:String,description:String,action:()->Unit){
+        val row=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL
+            background=rounded(surface);isClickable=true;isFocusable=true
+            setPadding(dp(16),dp(13),dp(16),dp(13))
+            setOnClickListener{action()}
+        }
+        val words=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        words.addView(TextView(this).apply{text=title;textSize=17f;setTextColor(ink);setTypeface(null,Typeface.BOLD)})
+        words.addView(TextView(this).apply{text=description;textSize=13f;setTextColor(muted);setPadding(0,dp(4),0,0)})
+        row.addView(words,LinearLayout.LayoutParams(0,-2,1f))
+        row.addView(TextView(this).apply{text="›";textSize=26f;setTextColor(accent);setPadding(dp(12),0,0,0)})
+        column.addView(row,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(8)})
+    }
+    override fun onCreate(savedInstanceState:Bundle?) {
+        setTheme(if(dark)android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
+        super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE)
+        window.statusBarColor=background
+        window.navigationBarColor=background
+        if(android.os.Build.VERSION.SDK_INT>=26)window.decorView.systemUiVisibility=if(dark)0 else
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        render(savedInstanceState?.getString("screen")?.takeIf { titles.containsKey(it) } ?: "home")
+    }
+    override fun onSaveInstanceState(outState:Bundle){
+        outState.putString("screen",screen)
+        super.onSaveInstanceState(outState)
+    }
+    @Deprecated("Back navigation")
+    override fun onBackPressed(){
+        if(screen=="home")super.onBackPressed() else go("home")
+    }
+    private fun go(next:String){
+        val unsaved=pendingCodes?.text?.toString()?.let { it!=prefs.getString("codes","") } ?: false
+        if(unsaved)AlertDialog.Builder(this).setMessage("保存していない短縮入力があります。破棄しますか？")
+            .setNegativeButton("編集を続ける",null).setPositiveButton("破棄"){_,_->render(next)}.show()
+        else render(next)
+    }
+    private fun render(next:String){
+        currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken,0) }
+        pendingCodes=null
+        screen=next
+        val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(this@LabActivity.background);isFocusableInTouchMode=true}
+        val header=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(16),dp(8),dp(16),dp(8))
+        }
+        if(next!="home")header.addView(Button(this).apply{text="‹";contentDescription="設定へ戻る";isAllCaps=false
+            setOnClickListener{go("home")}},LinearLayout.LayoutParams(dp(48),dp(48)))
+        header.addView(TextView(this).apply{
+            text=titles[next];textSize=24f;setTextColor(ink);setTypeface(null,Typeface.BOLD);setPadding(dp(8),0,0,0)
+        },LinearLayout.LayoutParams(0,dp(52),1f).apply{gravity=android.view.Gravity.CENTER_VERTICAL})
+        root.addView(header)
+        column=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18),dp(8),dp(18),dp(40))}
+        root.addView(ScrollView(this).apply{isFillViewport=true;addView(column)},LinearLayout.LayoutParams(-1,0,1f))
+        setContentView(root)
+        root.requestFocus()
+        when(next){
+            "ai"->aiPage()
+            "conversion"->conversionPage()
+            "learning"->learningPage()
+            "dictionary"->dictionaryPage()
+            "layout"->layoutPage()
+            "statistics"->statisticsPage()
+            else->homePage()
+        }
+    }
+    private fun homePage(){
+        label("Sumire Lab 0.11",16f).apply{setTextColor(accent)}
+        card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
+        card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
+        card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}
+        card("短縮入力","メールアドレス、定型文、読みの登録"){go("dictionary")}
+        card("キー配列・外観","サイズ、スミレ本体の配列・テーマ"){go("layout")}
+        card("入力統計","打鍵数、全キーの使用頻度、処理速度"){go("statistics")}
+        section("その他")
+        card("詳細設定","スミレ本体のすべての設定・クリップボード",::openUpstream)
+        button("入力方法を切り替える"){
+            getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+        }
+        testField()
+        hint("設定反映にはキーボードの切り替えが必要な場合があります。")
+    }
+    private fun aiPage(){
         toggle("enabled","Lab 拡張を使う",true)
         toggle("core","Meltype Core（日英自動判定）",false)
         toggle("realtime","日英の判定を入力欄に反映",true)
-        label("Core がオンのとき、日本語QWERTYの未確定文字を自動で切り替えます。入力欄への反映をオフにすると候補のみになります。")
-        label("ローカルAI：Zenz",21f)
-        val upstream=androidx.preference.PreferenceManager.getDefaultSharedPreferences(this)
+        hint("Coreがオンの場合、未確定の日本語と英語を判定。反映をオフにすると候補のみになります。")
+        section("ローカルAI")
         val nazuna="enable_joint_ime_reranker_preference"
         val zenz="enable_ai_conversion_zenz_preference"
         val rerank="enable_zenz_rerank_preference"
@@ -95,27 +190,24 @@ class LabActivity: Activity() {
                 .putBoolean(rerank,index==2).apply()
         }
         column.addView(aiGroup)
-        label("NazunaとZenzは本体仕様上、同時に自動変換できません。選択時だけ本体の設定を変更します。モデルの読み込み元・スレッド数などはスミレ本体設定で調整できます。")
-        label("変換候補",21f)
+        hint("AI方式は排他的です。設定は選択したときだけ変更します。")
+        section("推論速度")
+        slider("zenz_debounce_time_preference","Zenzの待ち時間（ms）",0,1024,300,upstream)
+        hint("0msは待機なし。推論自体の処理時間は残ります。反映には入力方法の切り替えが必要です。")
+        button("AI・モデルの詳細設定",::openUpstream)
+        testField()
+    }
+    private fun conversionPage(){
         toggle("candidateInk","候補を文字種別に色分け",true)
-        label("青：英字　紫：日英混在　オレンジ：読み訂正。日本語と選択中の候補は従来色。")
-        label("先頭は通常スミレの候補です。学習した候補は、選択回数に応じて上位になります。")
+        hint("青：英字　紫：日英混在　オレンジ：読み訂正。日本語と選択中の候補は従来色。")
+        hint("先頭は通常スミレの候補です。学習した候補は、選択回数に応じて上位になります。")
         toggle("autoLatin","SSD などを入力中に英字で表示",true)
-        label("登録済みの用語は自動で英字に戻します。確定前に削除できます。")
+        hint("登録済みの用語は自動で英字に戻します。確定前に削除できます。")
         toggle("mel","Meltype の判定辞書から英字を提案",true)
         toggle("dict","英語読み・単位・短縮候補",true)
         toggle("typo","登録語のタイプミス補正",true)
         toggle("englishPredict","英単語の入力途中から補完",true)
         toggle("englishTypos","英単語辞書で打ち間違い候補を出す",true)
-        toggle("personalRank","選んだ候補を学習して順位を改善",true)
-        label("スミレの学習設定に連動します。端末内に候補の照合用ハッシュと回数を保存します。パスワード欄・学習無効時は使いません。")
-        toggle("adaptive","端末内の学習から候補を生成",true)
-        label("明示的に選んだ候補と読みを最大256組、端末内に暗号化保存。短い読み・誤打・直前の候補から提案します。順位学習とスミレの学習設定に連動します。")
-        button("候補の順位・予測学習を消去"){
-            LocalPrediction.clear(this)
-            getSharedPreferences("lab_rank",MODE_PRIVATE).edit().clear().apply()
-            Toast.makeText(this,"順位・予測学習を消去しました",Toast.LENGTH_SHORT).show()
-        }
         val status=label("Meltype の状態を確認中")
         if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Detector.start(this)
         fun updateStatus(attempt:Int) {
@@ -125,11 +217,25 @@ class LabActivity: Activity() {
                 -1 -> "読み込み失敗。スミレのみで動作"
                 else -> "未起動"
             }
-            if(attempt<10 && Detector.state()==1)status.postDelayed({updateStatus(attempt+1)},500)
+            if(attempt<10 && Detector.state()==1 && status.isAttachedToWindow)status.postDelayed({updateStatus(attempt+1)},500)
         }
         updateStatus(0)
-        label("短縮入力",21f)
-        label("1行に「よみ=候補」を1組、最大100組。メールも登録できます。端末内に平文で保存されます。パスワードは登録しないでください。")
+    }
+    private fun learningPage(){
+        toggle("personalRank","選んだ候補を学習して順位を改善",true)
+        hint("スミレの学習設定に連動します。端末内に候補の照合用ハッシュと回数を保存します。パスワード欄・学習無効時は使いません。")
+        toggle("adaptive","端末内の学習から候補を生成",true)
+        hint("明示的に選んだ候補と読みを最大256組、端末内に暗号化保存。短い読み・誤打・直前の候補から提案します。順位学習とスミレの学習設定に連動します。")
+        button("候補の順位・予測学習を消去"){ confirm("候補の順位・予測学習を消去しますか？"){
+            LocalPrediction.clear(this)
+            getSharedPreferences("lab_rank",MODE_PRIVATE).edit().clear().apply()
+            Toast.makeText(this,"順位・予測学習を消去しました",Toast.LENGTH_SHORT).show()
+        } }
+        toggle("learn","タップ位置を学習して境界を補正",false)
+        hint("同じキーを12回以上タップすると補正を開始します。移動量はキー幅・高さの10%までです。")
+    }
+    private fun dictionaryPage(){
+        hint("1行に「よみ=候補」を1組、最大100組。メールも登録できます。端末内に平文で保存されます。パスワードは登録しないでください。")
         val codes=EditText(this).apply {
             minLines=3
             hint="めあ=me@example.com\nよろ=よろしくお願いします"
@@ -140,25 +246,30 @@ class LabActivity: Activity() {
             imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         }
         column.addView(codes)
+        pendingCodes=codes
         button("短縮入力を保存"){
             val rows=codes.text.lines().filter { it.isNotBlank() }
             if(rows.size>100 || rows.any{!it.contains('=')||it.substringBefore('=').trim().length !in 1..48 || it.substringAfter('=').trim().length !in 1..240}){
                 codes.error="1行ずつ よみ=候補 の形式で入力してください"
             }else{
                 prefs.edit().putString("codes",rows.joinToString("\n")).apply()
+                codes.setText(prefs.getString("codes",""))
                 Toast.makeText(this,"保存しました",Toast.LENGTH_SHORT).show()
             }
         }
-        label("縦画面のローマ字配列",21f)
+    }
+    private fun layoutPage(){
         toggle("size","サイズを上書き",false)
         slider("height","高さ（dp）",200,380,280)
         slider("width","横幅（%）",75,100,100)
-        toggle("learn","タップ位置を学習して境界を補正",false)
-        label("同じキーを12回以上タップすると補正を開始します。移動量はキー幅・高さの10%までです。")
-        label("入力の統計",21f)
+        button("スミレ本体の配列・外観設定",::openUpstream)
+    }
+    private fun statisticsPage(){
         toggle("stats","打鍵数とキー別の回数を記録",false)
-        label("学習・統計は端末内だけで処理します。キーごとの頻度や平均位置から入力傾向が分かる場合があります。")
+        hint("学習・統計は端末内だけで処理します。キーごとの頻度や平均位置から入力傾向が分かる場合があります。")
         val panel=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        var showAll=false
+        val showButton=Button(this)
         column.addView(panel)
         fun refresh(){
             panel.removeAllViews()
@@ -171,7 +282,11 @@ class LabActivity: Activity() {
             panel.addView(TextView(this).apply {
                 text="0.10からのQWERTY全キー接触回数：$all 回\n長押し・連打は接触ごとに1回。英字・数字・記号の物理キー位置を集計。学習禁止欄は除外。以前の打鍵統計は下に残ります。"
             })
-            for(key in keys.sortedByDescending { totals[it] ?: 0L }){
+            val ranked=keys.sortedByDescending { totals[it] ?: 0L }
+            showButton.text=if(showAll)"上位10キーだけ表示" else "すべてのキーを表示（${keys.size}）"
+            (showButton.parent as? android.view.ViewGroup)?.removeView(showButton)
+            panel.addView(showButton)
+            for(key in if(showAll)ranked else ranked.take(10)){
                 val count=totals[key] ?: 0L
                 val details=layers.mapNotNull { layer ->
                     val v=prefs.getLong(KeyUsage.preferenceKey(layer,"QWERTYKey"+key),0L)
@@ -200,17 +315,19 @@ class LabActivity: Activity() {
                     line.addView(TextView(this).apply{
                         text="$c\n$v"; gravity=17; textSize=12f
                         setBackgroundColor(Color.argb(20+(150L*v/peak).toInt(),50,150,210))
+                        setTextColor(ink)
                     },LinearLayout.LayoutParams(0,dp(46),1f))
                 }
                 panel.addView(line)
             }
         }
+        showButton.setOnClickListener { showAll=!showAll; refresh() }
         refresh()
         button("統計を更新"){refresh()}
-        button("タップ学習と統計を消去"){
+        button("タップ学習と統計を消去"){ confirm("タップ位置の学習と打鍵統計を消去しますか？"){
             val edit=prefs.edit()
             prefs.all.keys.filter{it.startsWith("press.v1.")||it.startsWith("heat")||it.matches(Regex("k[0-9][a-z][xy]?"))||it in listOf("active","strokes","deletes")}.forEach{edit.remove(it)}
             edit.apply(); LabMetrics.clear(); refresh()
-        }
+        } }
     }
 }

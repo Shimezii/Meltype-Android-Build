@@ -52,3 +52,5 @@ b=open(sys.argv[1],"rb").read()
 assert len(b)>28 and b"software" not in b
 print("Encrypted model persisted")
 PY
+
+python3 device/settings_ui.py
