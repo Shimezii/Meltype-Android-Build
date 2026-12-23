@@ -1,0 +1,46 @@
+name: Check published 1031 APK on Android
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/check-1031.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Re-download and verify original signed APK
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17637437203/zip > Sumire-Lab-1031.apk
+          echo 'b7e8855aaa5ed8bcad6c471f887c36787e73143b9853dde694fa0dc56a43e245  Sumire-Lab-1031.apk' | sha256sum -c -
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify --verbose --print-certs Sumire-Lab-1031.apk
+          "$bt/zipalign" -c 4 Sumire-Lab-1031.apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb shell getprop ro.product.cpu.abilist
+            adb install --no-streaming Sumire-Lab-1031.apk
+            adb shell pm path com.kazumaproject.markdownhelperkeyboard.shimezii.lab
+            adb install -r --no-streaming Sumire-Lab-1031.apk
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.download.outcome == 'success'
+        with:
+          name: Sumire-Lab-1031-verified
+          path: Sumire-Lab-1031.apk
+          retention-days: 14
