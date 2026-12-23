@@ -16,6 +16,11 @@ public final class Live {
     }
     public String deleted(String raw,String after){
         if(!after.isEmpty()){
+            // An unfinished syllable may have shared its display with the last
+            // complete word. Prefer a literal Latin prefix over hidden letters.
+            String literal=after.toLowerCase(Locale.ROOT);
+            if(literal.matches("[a-z]+") && raw.startsWith(literal) && readings.containsKey(literal))
+                return literal;
             for(int i=raw.length()-1;i>0;i--){
                 String key=raw.substring(0,i);
                 if(after.equals(shown.get(key)) || after.equals(readings.get(key)))return key;
@@ -26,6 +31,7 @@ public final class Live {
     public static boolean allow(String raw,String kana,String display){
         if(raw.length()<3 || !raw.matches("[a-z]{3,48}") || display.isEmpty() ||
            display.length()>48 || !display.matches("[a-zA-Zぁ-ゖー]+"))return false;
+        if(display.matches("[a-zA-Z]+") && !display.equalsIgnoreCase(raw))return false;
         // Short romanized readings (e.g. "kuwa") should stay Japanese.
         if(display.equalsIgnoreCase(raw)){
             if(!Words.canonical(raw).equals(raw))return true;

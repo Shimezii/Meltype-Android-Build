@@ -143,6 +143,7 @@ after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
         }''')
 if abi == 'x86_64':
     after(target/'Lab.kt','                    if(!replaced)refresh(snapshot.first)','''                    if (snapshot.second=="software" && answer=="software") android.util.Log.i("LabTestKey","core-ok")''')
+    after(target/'Lab.kt','        val snapshot=trace','''        android.util.Log.i("LabTestKey","fixture raw="+snapshot.second+" shown="+snapshot.first)''')
     # CI fixture only. Show the same screen keyboard on a fresh emulator.
     replace(ime,'keyboardOrder = preferences.keyboardOrder','keyboardOrder = listOf(KeyboardType.ROMAJI)')
     after(q,'super.onLayout(changed, left, top, right, top + base)','''

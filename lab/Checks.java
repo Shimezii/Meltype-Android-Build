@@ -30,6 +30,9 @@ public class Checks {
         live.save("githubn","ぎｔふｂｎ","GitHubｎ");
         assert live.deleted("githubno","GitHub").equals("github");
         assert live.deleted("githubno","Git").isEmpty();
+        live.save("githubn","ぎｔふｂｎ","GitHub");
+        assert live.deleted("githubno","GitHub").equals("github");
+        assert !Live.allow("githubn","ぎｔふｂｎ","GitHub");
         live.clear();
         assert live.reading("github")==null;
         System.out.println("Live and suggestion checks passed");
