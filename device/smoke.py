@@ -186,9 +186,9 @@ if len(sys.argv)>1:
     assert 'model-saved' in events(), 'Encrypted save did not finish'
     shell('am','force-stop','lab.editor')
     shell('am','force-stop',pkg)
+    adb('logcat','-c')
     shell('ime','enable',ime)
     shell('ime','set',ime)
-    adb('logcat','-c')
     fresh()
     for _ in range(20):
         if 'model-load 復元済み' in events(): break

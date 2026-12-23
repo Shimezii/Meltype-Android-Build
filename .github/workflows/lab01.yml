@@ -2,7 +2,7 @@ name: Sumire Lab 0.9
 on:
   push:
     branches: [sumire-lab-v01]
-    paths: ['lab/**', 'core/**', 'build-request.txt']
+    paths: ['lab/**', 'core/**', 'device/**', 'sign/**', '.github/workflows/lab01.yml', 'build-request.txt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,6 +50,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            sumire/**/*.gradle
+            sumire/**/*.gradle.kts
+            sumire/gradle/wrapper/gradle-wrapper.properties
+            sumire/gradle/libs.versions.toml
       - name: Check predictions and apply integration
         run: |
           javac -d "$RUNNER_TEMP" lab/*.java
@@ -97,9 +103,13 @@ jobs:
                   maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }""")
           path.write_text(source)
           PY
+          # Upstream Zenz assets are opt-in, and debug Zenz defaults to arm64 only.
+          # Match the model and native library to each APK's ABI.
           for attempt in 1 2 3; do
-            if bash gradlew :app:assembleFullStandardDebug -PsplitApks --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
-            sleep 12
+            args=()
+            if [ "$attempt" -gt 1 ]; then args+=(--refresh-dependencies); fi
+            if bash gradlew :app:assembleFullStandardDebug -PsplitApks -PbundleZenzModel=true -PzenzDebugNativeAbis=${{ matrix.abi }} "${args[@]}" --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
+            sleep 30
           done
           exit 1
       - name: Verify
@@ -115,6 +125,7 @@ jobs:
           grep 'liblabcore.so' "$RUNNER_TEMP/files"
           grep 'assets/lab/english.txt' "$RUNNER_TEMP/files"
           grep 'ggml-model-Q5_K_M.gguf' "$RUNNER_TEMP/files"
+          grep 'nazuna.*\.gguf' "$RUNNER_TEMP/files"
       - uses: actions/upload-artifact@v7
         with:
           name: internal-only-do-not-install
