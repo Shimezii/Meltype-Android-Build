@@ -27,7 +27,7 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
+for name in ['Words.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 patch_clipboard(package/'ime_service/floating_clipboard/FloatingClipboardView.kt')
@@ -35,8 +35,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.12.1-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.1').replace('@string/title_activity_main','Sumire Lab 0.12.1'))
+replace(grad,'versionName "1.7.199"','versionName "0.12.2-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.2').replace('@string/title_activity_main','Sumire Lab 0.12.2'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -46,7 +46,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.1</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.2</string></resources>')
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -88,7 +88,7 @@ after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
             !isInputViewShown || currentInputConnection==null) return false
         return _inputString.compareAndSet(expected,next)
     }
-    private fun labSafe() = !isPrivateMode && !currentInputType.isPassword() &&
+    private fun labSafe() = labSession.fullAccess() && !isPrivateMode && !currentInputType.isPassword() &&
         !suppressSuggestions && dictionaryInputConnection == null && !learningPausedForSession
 
     private fun labCandidates(input: String, original: List<Candidate>): List<Candidate> =
@@ -217,6 +217,7 @@ after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
             }
         }''')
 if abi == 'x86_64':
+    after(target/'Lab.kt','        val mode=EditorPolicy.classify(editor.inputType,editor.imeOptions)','''        android.util.Log.i("LabTestKey","editor-policy "+mode)''')
     after(target/'Lab.kt','                    if(!replaced)refresh(snapshot.first)','''                    if (snapshot.second=="software" && answer=="software") android.util.Log.i("LabTestKey","core-ok")''')
     after(target/'Lab.kt','selectionRaw=trace.takeIf { it.first==input }?.second.orEmpty()','''
         if (c.string=="software") android.util.Log.i("LabTestKey","learn-prepared raw="+selectionRaw)''')

@@ -15,8 +15,9 @@ public class Typing extends android.app.Activity {
     super.onCreate(b);
     android.widget.EditText field=new android.widget.EditText(this);
     field.setHint("Test");
-    field.setInputType(1);
-    if(getIntent().getBooleanExtra("private",false))field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+    field.setInputType(getIntent().getIntExtra("inputType",1));
+    field.setImeOptions(getIntent().getIntExtra("imeOptions",0)
+        | (getIntent().getBooleanExtra("private",false) ? android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING : 0));
     setContentView(field,new android.view.ViewGroup.LayoutParams(-1,480));
   }
 }

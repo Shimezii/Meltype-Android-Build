@@ -119,9 +119,9 @@ if len(sys.argv)>1:
         actual=field().get('text')
         print('Preview',repr(actual),'expected',repr(value),flush=True)
         assert actual==value, actual
-    def fresh(private=False):
+    def fresh(private=False,input_type=1,ime_options=0):
         shell('am','force-stop','lab.editor')
-        shell('am','start','-W','-n','lab.editor/.Typing','--ez','private',str(private).lower())
+        shell('am','start','-W','-n','lab.editor/.Typing','--ez','private',str(private).lower(),'--ei','inputType',str(input_type),'--ei','imeOptions',str(ime_options))
         time.sleep(2)
         tap(field())
         time.sleep(3)
@@ -171,6 +171,25 @@ if len(sys.argv)>1:
     assert 'gmail-both-lists' in events(), 'Gmail missing in no-personalized-learning editor'
     assert 'fixture raw=' not in events(), 'Private editor retained a raw key trace'
     print('PASS read-only Gmail candidate in both lists, with learning prohibited')
+
+    # Exact flags observed on the user's Google app and Bare Browser.
+    for name, input_type, ime_options in (
+        ('Google',0xac001,0x40000006),('Bare Browser',0x80011,0x12000002)):
+        adb('logcat','-c')
+        fresh(input_type=input_type,ime_options=ime_options)
+        assert 'editor-policy READ_ONLY' in events(), name+' restricted editor policy'
+        # The input action may alter key geometry; use the latest layout coordinates.
+        for line in events().splitlines():
+            if re.fullmatch('[a-z] [0-9]+ [0-9]+',line):
+                c,x,y=line.split()
+                if int(x)>0 and int(y)>0: keys[c]=(x,y)
+        type_word('gmail')
+        for _ in range(10):
+            if 'gmail-both-lists' in events(): break
+            time.sleep(.5)
+        assert 'gmail-both-lists' in events(), name+' Gmail missing from normal or expanded candidates'
+        assert 'fixture raw=' not in events(), name+' retained raw key trace'
+        print('PASS '+name+' flags: read-only Gmail candidate, no raw key trace',flush=True)
 
     fresh()
     type_word('miri')

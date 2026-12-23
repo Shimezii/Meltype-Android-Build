@@ -1,4 +1,4 @@
-name: Sumire Lab 0.12.1
+name: Sumire Lab 0.12.2
 on:
   push:
     branches: [sumire-lab-v01]

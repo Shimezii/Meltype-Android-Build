@@ -2,6 +2,20 @@ package lab.sumire;
 public class Checks {
     public static void main(String[] args) throws Exception{
         assert KeyUsage.KEYS.size()==52;
+        assert EditorPolicy.classify(0xac001,0x40000006)==EditorPolicy.Mode.READ_ONLY;
+        assert EditorPolicy.classify(0x80011,0x12000002)==EditorPolicy.Mode.READ_ONLY;
+        assert EditorPolicy.classify(1,0)==EditorPolicy.Mode.FULL;
+        assert EditorPolicy.classify(1,0x1000000)==EditorPolicy.Mode.READ_ONLY;
+        assert EditorPolicy.classify(0x11,0)==EditorPolicy.Mode.READ_ONLY;
+        assert EditorPolicy.classify(0x21,0)==EditorPolicy.Mode.READ_ONLY;
+        assert EditorPolicy.classify(0xd1,0)==EditorPolicy.Mode.READ_ONLY;
+        for(int type:new int[]{0,2,0x12,0x81,0x91,0xe1,0x80081,0x80091,0x800e1,0xb1,0xc1})
+            assert EditorPolicy.classify(type,0)==EditorPolicy.Mode.OFF : type;
+        assert Words.dictionaryRaw("ｇまいｌ").equals("gmail");
+        assert Words.dictionaryRaw("ＧＭＡＩＬ").equals("gmail");
+        assert Words.dictionaryRaw("そｆｔｗ").equals("softw");
+        assert Words.dictionaryRaw("あい").isEmpty();
+        assert Words.dictionaryRaw("https://example.com").isEmpty();
         assert Words.recoverMixed("ｇまいｌ").equals("gmail");
         assert Words.recoverMixed("そｆｔｗ").equals("softw");
         assert Words.recoverMixed("gmail").isEmpty();

@@ -3,7 +3,6 @@ package lab.sumire
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 
@@ -90,23 +89,15 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     fun begin(editor: EditorInfo?) {
         finish()
         if (editor == null || !prefs.getBoolean("enabled", true)) return
-        val type = editor.inputType
-        if ((type and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT ||
-            (type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return
-        val variation=type and InputType.TYPE_MASK_VARIATION
-        val ordinary=variation in listOf(0, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
-            InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
-            InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT)
-        // Read-only dictionary is allowed even when the editor requests no personalized learning.
-        // Passwords, fields requesting no suggestions, and other sensitive variants remain excluded.
-        statelessAllowed=ordinary || variation in listOf(InputType.TYPE_TEXT_VARIATION_URI,
-            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        val mode=EditorPolicy.classify(editor.inputType,editor.imeOptions)
+        statelessAllowed=mode!=EditorPolicy.Mode.OFF
         if(!statelessAllowed)return
         if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true)) Detector.start(context)
-        if(!ordinary || (editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)return
-        allowed = true
+        allowed=mode==EditorPolicy.Mode.FULL
         if(adaptiveOn())LocalPrediction.start(context)
     }
+
+    fun fullAccess()=allowed && prefs.getBoolean("enabled",true)
 
     /** Preserve the original reading until a complete term matches. Never commit. */
     fun preview(text:String, converted:String, convert:(String)->String):String {
@@ -205,7 +196,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     }
     private fun enrichInternal(input:String, base:List<Candidate>):List<Candidate> {
         val traced=trace.takeIf { it.first==input }?.second.orEmpty()
-        val raw=traced.ifEmpty { Words.recoverMixed(input) }
+        val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val core=result?.takeIf { coreOn() && traced.isNotEmpty() && it!=input }
         val alternate=if(liveOn() && traced.isNotEmpty())live.reading(traced)?.takeIf { it!=input && input==result } else null
@@ -222,9 +213,12 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     /** No raw key trace, context, shortcuts, learning, metrics or worker requests. */
     fun enrichStateless(input:String,base:List<Candidate>):List<Candidate>{
         if(!statelessAllowed || !prefs.getBoolean("enabled",true) || input.isBlank() || input.length>48 || base.isEmpty())return base
-        val raw=Words.recoverMixed(input)
+        val raw=Words.dictionaryRaw(input)
         val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
-        val add=Words.suggest(input,raw,"",prefs.getBoolean("dict",true),false,known)
+        val predicted=if(raw.length>=4) Detector.predict(raw,
+            prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
+        val add=(Words.suggest(input,raw,"",prefs.getBoolean("dict",true),
+            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+predicted.take(3)).distinct().take(7)
         return addCandidates(input,base,add)
     }
     private fun addCandidates(input:String,base:List<Candidate>,add:List<String>):List<Candidate>{

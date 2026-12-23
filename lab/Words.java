@@ -113,6 +113,12 @@ public final class Words {
         }
         return ascii&&kana?out.toString():"";
     }
+    /** Only bounded Latin/mixed preedit; never inspect surrounding editor text. */
+    public static String dictionaryRaw(String input){
+        String normalized=normalize(input);
+        if(normalized.matches("[a-z]{3,24}"))return normalized;
+        return recoverMixed(input);
+    }
     public static List<String> suggest(String input,String raw,String custom,boolean dictionary,boolean typo,boolean english){
         if(input.isEmpty()||input.length()>48)return Collections.emptyList();
         String kana=normalize(input), key=normalize(raw.isEmpty()?input:raw);
