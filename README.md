@@ -1,6 +1,15 @@
 # Meltype-Android-Build
 
-## Sumire Lab 0.5.1
+## Sumire Lab 0.6
+
+[署名済み更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51321588157/artifacts/17658219733) を解凍して Sumire-Lab-Update.apk を開き、既存アプリへ上書きします。旧版の削除は不要です。
+
+- 既存の英語判定辞書から英単語の途中補完と1編集の訂正候補を生成。
+- 明示的に選択し確定した候補の回数と、直前の選択に基づき候補を再順位付け。スミレの学習設定に連動し、各機能は個別にオフ可能。
+- 24-70みり のような明示的な数値範囲も単位候補に対応。
+- [設計・第三者レビューガイド](docs/REVIEW-06.md) と [入力検証](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51321588157)。
+
+## 旧版 Sumire Lab 0.5.1
 
 [上書き更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51309534507/artifacts/17653778052) を解凍し、Sumire-Lab-Update.apk を開きます。設定変更は不要です。
 
