@@ -1,0 +1,40 @@
+name: Meltype Core standalone test
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['core/**','.github/workflows/core.yml']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: meltype/Meltype
+          ref: 9ea8fd153f58577b640185d7281a11a988f687ce
+          path: mel
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '11.0.x'
+      - run: |
+          grep -rnE 'class LanguageLearning|new LanguageLearning\(' mel/src/Meltype.Core | head
+          sdkmanager 'ndk;29.0.14206865'
+          bash core/build.sh x86_64
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb push sumire/app/src/main/jniLibs/x86_64/liblabcore.so /data/local/tmp/judge
+            adb shell chmod 755 /data/local/tmp/judge
+            printf 'google\nkeyboard\nssdnokakaku\ngithubno\nkonnichiha\ncfexpresswo\nsoftware\ninternet\n' | adb shell -T /data/local/tmp/judge
