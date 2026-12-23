@@ -37,6 +37,9 @@ public final class Words {
         // Words such as "sata", "ram", "iso" and "rom" also start ordinary Japanese readings.
     }
 
+    public static String canonical(String word) {
+        return exact.getOrDefault(word,word);
+    }
     public static String display(String input,String typed) {
         String key=normalize(typed);
         String word=exact.get(key);

@@ -8,14 +8,20 @@ import android.view.inputmethod.EditorInfo
 import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 
 /** One instance per IME. Raw letters are transient and scoped to one composition. */
-class Lab(private val context: Context) {
+class Lab(private val context: Context, private val refresh:(String)->Unit) {
     private val prefs by lazy { context.getSharedPreferences("lab01", Context.MODE_PRIVATE) }
     @Volatile private var allowed = false
     @Volatile private var trace = Pair("", "")
+    private val worker=CoreWorker(context)
+    private var result:String?=null
+    private fun coreOn()=allowed && prefs.getBoolean("enabled",true) && prefs.getBoolean("core",false)
+    fun shutdown()=worker.shutdown()
     private var seconds = 0L
     private var last = 0L
 
     fun finish() {
+        worker.stop()
+        result=null
         allowed = false
         trace = "" to ""
         last = 0
@@ -60,6 +66,8 @@ class Lab(private val context: Context) {
             edit.putLong("active",prefs.getLong("active",0L)+seconds).apply()
             seconds=0L
         }
+        worker.invalidate()
+        result=null
         val previous=trace
         trace=when {
             after.isEmpty() || after.length>48 -> "" to ""
@@ -67,6 +75,15 @@ class Lab(private val context: Context) {
                 (before.isEmpty() || (previous.first==before && previous.second.length<48)) ->
                 after to ((if(before.isEmpty()) "" else previous.second)+tap)
             else -> "" to ""
+        }
+        val snapshot=trace
+        if(coreOn() && snapshot.second.length>=3) {
+            worker.request(snapshot.second.lowercase()) { answer ->
+                if(coreOn() && trace===snapshot && answer!=snapshot.first){
+                    result=Regex("[a-z]+").replace(answer) { Words.canonical(it.value) }
+                    refresh(snapshot.first)
+                }
+            }
         }
     }
     private fun increment(edit:SharedPreferences.Editor,key:String){
@@ -76,8 +93,9 @@ class Lab(private val context: Context) {
         if (!allowed || input.isBlank() || input.length>48 || base.isEmpty()) return base
         val raw=trace.takeIf { it.first==input }?.second.orEmpty()
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
-        val add=Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)
+        val core=result?.takeIf { coreOn() && raw.isNotEmpty() && it!=input }
+        val add=(listOfNotNull(core)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
+            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)).distinct().take(4)
         if(add.isEmpty())return base
         val extra=add.map { word ->
             base.firstOrNull { it.string==word && it.type.toInt()==9 && it.length.toInt()==input.length }

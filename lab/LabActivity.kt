@@ -57,7 +57,7 @@ class LabActivity: Activity() {
             setBackgroundColor(Color.rgb(244,247,252))
             addView(column)
         })
-        label("Sumire Lab  0.3",26f)
+        label("Sumire Lab  0.4",26f)
         label("設定変更後はキーボードを閉じて開き直してください。")
         button("スミレの設定・配列・クリップボード") {
             startActivity(Intent(this,MainActivity::class.java))
@@ -71,6 +71,8 @@ class LabActivity: Activity() {
             contentDescription="Lab input"
         })
         toggle("enabled","Lab 拡張を使う",true)
+        toggle("core","Meltype Core（日英自動判定）",false)
+        label("日本語QWERTYで打った英字を端末内で判定し、候補に追加します。オフで0.3の動作に戻ります。")
         label("変換候補",21f)
         label("先頭はスミレの候補です。英字や修正案はタップで選択できます。")
         toggle("autoLatin","SSD などを入力中に英字で表示",true)

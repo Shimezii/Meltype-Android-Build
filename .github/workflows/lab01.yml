@@ -1,8 +1,8 @@
-name: Sumire Lab 0.3
+name: Sumire Lab 0.4
 on:
   push:
     branches: [sumire-lab-v01]
-    paths: ['lab/**', 'build-request.txt']
+    paths: ['lab/**', 'core/**', 'build-request.txt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -76,6 +76,8 @@ jobs:
           echo "$RUNNER_TEMP/models/bin" >> "$GITHUB_PATH"
       - name: Export Meltype English index
         run: bash lab/export.sh
+      - name: Package isolated Meltype Core
+        run: bash core/build.sh ${{ matrix.abi }}
       - name: Build full keyboard
         working-directory: sumire
         run: |
@@ -110,6 +112,7 @@ jobs:
           grep -F "native-code: '${{ matrix.abi }}'" "$RUNNER_TEMP/info"
           unzip -l candidate.apk > "$RUNNER_TEMP/files"
           if grep -q 'libMeltypeNative.so' "$RUNNER_TEMP/files"; then exit 1; fi
+          grep 'liblabcore.so' "$RUNNER_TEMP/files"
           grep 'assets/lab/english.txt' "$RUNNER_TEMP/files"
       - uses: actions/upload-artifact@v7
         with:
@@ -188,12 +191,12 @@ jobs:
           "$signer" sign --key "$temp/key.pk8" --cert "$temp/cert.der" --out Sumire-Lab-Update.apk staging/candidate.apk
           "$signer" verify --print-certs Sumire-Lab-Update.apk > "$temp/verified"
           fp=$(sha256sum "$temp/cert.der" | cut -d' ' -f1)
+          test "$fp" = "8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98"
           grep -F "Signer #1 certificate SHA-256 digest: $fp" "$temp/verified" >> "$GITHUB_STEP_SUMMARY"
           sha256sum Sumire-Lab-Update.apk >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
           name: Sumire-Lab-Update
           path: Sumire-Lab-Update.apk
-          archive: false
           retention-days: 14
           if-no-files-found: error
