@@ -146,6 +146,9 @@ if len(sys.argv)>1:
     type_word('konnichiha')
     expect('こんにちは')
     fresh()
+    type_word('annai')
+    expect('あんない')
+    fresh()
     for c in 'ssdnokakaku':
         shell('input','tap',*keys[c])
     time.sleep(2)

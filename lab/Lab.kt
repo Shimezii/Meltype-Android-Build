@@ -101,12 +101,15 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     }
 
     /** Preserve the original reading until a complete term matches. Never commit. */
-    fun preview(text:String, kana:String, convert:(String)->String):String {
+    fun preview(text:String, converted:String, convert:(String)->String):String {
         pendingKana=null
+        val prior=trace
+        val continued=allowed && text.isNotEmpty() && text.dropLast(1)==prior.first && prior.first.isNotEmpty()
+        val kana=if(continued) Live.resumeN(prior.second,text.last(),converted) else converted
         if(liveOn() && text.isNotEmpty() && text.length<=48){
-            val prior=trace
-            val saved=if(text.dropLast(1)==prior.first && prior.first.isNotEmpty())live.reading(prior.second) else null
-            pendingKana=if(saved!=null && saved!=prior.first)convert(saved+text.last()) else kana
+            val saved=if(continued)live.reading(prior.second) else null
+            pendingKana=if(saved!=null && saved!=prior.first)
+                Live.resumeN(prior.second,text.last(),convert(saved+text.last())) else kana
         }
         if(!allowed || !prefs.getBoolean("autoLatin",true) || text.isEmpty() || text.length>48)return kana
         val previous=trace

@@ -28,6 +28,14 @@ public final class Live {
         }
         return "";
     }
+    // The incremental converter consumes both n taps as ん. Before a vowel,
+    // the second n also starts the next syllable. Never infer this from kana alone.
+    static String resumeN(String raw, char key, String kana) {
+        if (!raw.endsWith("nn") || raw.endsWith("nnn")) return kana;
+        int i = "aiueo".indexOf(key >= 'ａ' && key <= 'ｚ' ? key - 65248 : key);
+        if (i < 0 || !kana.endsWith("ん" + "あいうえお".charAt(i))) return kana;
+        return kana.substring(0, kana.length()-1) + "なにぬねの".charAt(i);
+    }
     public static boolean allow(String raw,String kana,String display){
         if(raw.length()<3 || !raw.matches("[a-z]{3,48}") || display.isEmpty() ||
            display.length()>48 || !display.matches("[a-zA-Zぁ-ゖー]+"))return false;

@@ -25,6 +25,16 @@ public class Checks {
         assert !Live.allow("sushi","すし","sushi");
         assert !Live.allow("kyouha","きょうは","kyouha");
         assert !Live.allow("nihon","にほん","にほn");
+        for(int i=0;i<5;i++){
+            char vowel="aiueo".charAt(i);
+            assert Live.resumeN("konn",vowel,"こん"+"あいうえお".charAt(i)).equals("こん"+"なにぬねの".charAt(i));
+        }
+        assert Live.resumeN("ann",'a',"あんあ").equals("あんな");
+        assert Live.resumeN("konn",'ｉ',"こんい").equals("こんに");
+        assert Live.resumeN("konn",'i',"こんに").equals("こんに");
+        assert Live.resumeN("hannn",'o',"はんの").equals("はんの");
+        assert Live.resumeN("han",'o',"はんお").equals("はんお");
+        assert Live.resumeN("honn",'t',"ほんｔ").equals("ほんｔ");
         Live live=new Live();
         live.save("github","ぎｔふｂ","GitHub");
         live.save("githubn","ぎｔふｂｎ","GitHubｎ");
