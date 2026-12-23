@@ -66,7 +66,9 @@ jobs:
             adb install editor.apk
             adb shell ime enable com.kazumaproject.markdownhelperkeyboard.shimezii.lab/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService
             adb shell ime set com.kazumaproject.markdownhelperkeyboard.shimezii.lab/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService
-            python3 device/settings_ui.py
+            adb shell settings put secure show_ime_with_hard_keyboard 1
+            adb logcat -c
+            python3 device/settings_ui.py || { echo '--- Crash buffer ---'; adb logcat -d -b crash; echo '--- App exit reasons ---'; adb shell dumpsys activity exit-info com.kazumaproject.markdownhelperkeyboard.shimezii.lab; echo '--- Foreground activity ---'; adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|LabActivity' || true; echo '--- Activity and runtime log ---'; adb logcat -d -s AndroidRuntime:E ActivityTaskManager:I ActivityManager:I | tail -n 220; exit 1; }
       - name: Diagnose emulator
         if: failure()
         run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
