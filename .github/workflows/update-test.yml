@@ -1,0 +1,46 @@
+name: Verify in-place updates
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['sign/**','device/migrate.sh','.github/workflows/update-test.yml']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Create disposable APKs with the browser generator
+        run: |
+          set -eu
+          sdk="$ANDROID_HOME/platforms/android-35/android.jar"
+          test -f "$sdk" || sdkmanager 'platforms;android-35'
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          export SUMIRE_SIGNING_KEY=$(node -e "const fs=require('fs');eval(fs.readFileSync('sign/key.html','utf8').split('<script>')[1].split('const el=')[0]+'generate().then(console.log)')")
+          for i in 1 2 3; do
+            pkg=com.kazumaproject.markdownhelperkeyboard.shimezii.lab
+            if [ "$i" = 1 ]; then pkg=${pkg}02; fi
+            mkdir "$i"
+            /usr/bin/python3 sign/material.py "$i"
+            cat > AndroidManifest.xml <<XML
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$pkg" android:versionCode="$i">
+          <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+          <application android:debuggable="true" android:hasCode="false"/></manifest>
+          XML
+            "$bt/aapt" package -f -M AndroidManifest.xml -I "$sdk" -F "$i.apk"
+            "$bt/apksigner" sign --key "$i/key.pk8" --cert "$i/cert.der" "$i.apk"
+            "$bt/apksigner" verify "$i.apk"
+          done
+          cmp 2/cert.der 3/cert.der
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: bash sign/check.sh

@@ -1,0 +1,29 @@
+<!doctype html><html lang="ja"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sumire Lab 更新用の鍵</title>
+<style>body{font:17px/1.7 sans-serif;max-width:32em;margin:auto;padding:1em}button{padding:1em;font-size:1em}textarea{width:100%;height:6em}h1{font-size:1.4em}</style>
+<h1>Sumire Lab 更新用の鍵</h1>
+<p>初回限定。端末内で生成します。既に登録した鍵を変更すると更新できなくなります。</p>
+<button id="make">初回の鍵を作る</button>
+<p id="msg" role="status"></p>
+<textarea readonly hidden id="key" spellcheck="false" aria-label="秘密鍵"></textarea>
+<button id="copy" disabled>コピー</button>
+<p>パスワード管理アプリに保管し、GitHub Actions の Secret「SUMIRE_SIGNING_KEY」に登録します。チャットや公開ファイルには貼らないでください。登録後はクリップボードの履歴から削除し、このページを閉じてください。</p>
+<script>
+async function generate(){
+ const pair=await crypto.subtle.generateKey({name:"RSASSA-PKCS1-v1_5",modulusLength:3072,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},true,["sign","verify"]);
+ return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey("pkcs8",pair.privateKey))));
+}
+const el=id=>document.getElementById(id);
+el('make').onclick=async()=>{
+ el('make').disabled=true;
+ el('msg').textContent='生成中…';
+ try{el('key').value=await generate();el('copy').disabled=false;el('msg').textContent='作成しました。閉じる前に保管してください。'}
+ catch{el('msg').textContent='Chrome などでダウンロードした HTML を直接開いてください。'}
+};
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(el('key').value);el('msg').textContent='コピーしました。'}
+ catch{el('key').hidden=false;el('key').select();el('msg').textContent='枠内をすべて選択してコピーしてください。'}
+};
+</script></html>
