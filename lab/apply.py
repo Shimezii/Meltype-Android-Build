@@ -217,6 +217,11 @@ after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
             }
         }''')
 if abi == 'x86_64':
+    # The disposable emulator contains no user data. Android's secure-window
+    # restrictions can prevent UI automation from inspecting the settings page.
+    # Keep FLAG_SECURE intact in the signed ARM64 release.
+    replace(target/'LabActivity.kt','        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE)',
+        '        // Test-only: allow UIAutomator to inspect the disposable settings fixture.')
     after(target/'Lab.kt','        val mode=EditorPolicy.classify(editor.inputType,editor.imeOptions)','''        android.util.Log.i("LabTestKey","editor-policy "+mode)''')
     after(target/'Lab.kt','                    if(!replaced)refresh(snapshot.first)','''                    if (snapshot.second=="software" && answer=="software") android.util.Log.i("LabTestKey","core-ok")''')
     after(target/'Lab.kt','selectionRaw=trace.takeIf { it.first==input }?.second.orEmpty()','''

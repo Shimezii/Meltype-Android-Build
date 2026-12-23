@@ -14,11 +14,15 @@ def tree():
     return ET.fromstring(adb("exec-out","cat","/sdcard/settings.xml"))
 
 def find(label, attribute="text", scroll=False):
-    for i in range(4 if scroll else 2):
-        node=next((n for n in tree().iter() if n.get(attribute)==label),None)
+    last=None
+    for i in range(8 if scroll else 8):
+        last=tree()
+        node=next((n for n in last.iter() if n.get(attribute)==label),None)
         if node is not None:return node
         if scroll:adb("shell","input","swipe","540","1800","540","650","300")
-        time.sleep(.5)
+        time.sleep(.75)
+    if last is not None:
+        print("Window hierarchy:", [(n.get("package"),n.get("class"),n.get("text")) for n in last.iter()][:35],flush=True)
     raise AssertionError(f"Missing setting: {label}")
 
 def assert_header(label):
@@ -50,8 +54,10 @@ if adb("shell","settings","get","secure","navigation_mode").strip()!="2":
     except subprocess.CalledProcessError:
         print("Gesture navigation overlay unavailable")
 gestural=adb("shell","settings","get","secure","navigation_mode").strip()=="2"
-adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity")
-time.sleep(2)
+# Start a fresh settings task, not a retained IME/overlay or prior settings page.
+adb("shell","am","force-stop",pkg)
+print(adb("shell","am","start","-W","--activity-new-task","--activity-clear-task","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
+time.sleep(4)
 assert_header("設定")
 tap("AI・日英判定")
 assert_header("AI・日英判定")
