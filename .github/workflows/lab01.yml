@@ -1,4 +1,4 @@
-name: Sumire Lab 0.2
+name: Sumire Lab 0.3
 on:
   push:
     branches: [sumire-lab-v01]
@@ -7,7 +7,22 @@ on:
 permissions:
   contents: read
 jobs:
+  signing-ready:
+    runs-on: ubuntu-24.04
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - id: check
+        env:
+          CONFIGURED: ${{ secrets.SUMIRE_SIGNING_KEY != '' }}
+        run: |
+          echo "ready=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [ "$CONFIGURED" != true ]; then
+            echo "Set SUMIRE_SIGNING_KEY and re-run all jobs. See docs/README.md. No APK generated." >> "$GITHUB_STEP_SUMMARY"
+          fi
   build:
+    needs: signing-ready
+    if: needs['signing-ready'].outputs.ready == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -87,29 +102,27 @@ jobs:
           exit 1
       - name: Verify
         run: |
-          cp sumire/app/build/outputs/apk/fullStandard/debug/*${{ matrix.abi }}*debug.apk Sumire-Lab-0.2.apk
+          cp sumire/app/build/outputs/apk/fullStandard/debug/*${{ matrix.abi }}*debug.apk candidate.apk
           bt="$ANDROID_HOME/build-tools/36.0.0"
-          "$bt/apksigner" verify --verbose Sumire-Lab-0.2.apk
-          "$bt/aapt" dump badging Sumire-Lab-0.2.apk > "$RUNNER_TEMP/info"
-          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab02'" "$RUNNER_TEMP/info"
+          "$bt/apksigner" verify --verbose candidate.apk
+          "$bt/aapt" dump badging candidate.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'" "$RUNNER_TEMP/info"
           grep -F "native-code: '${{ matrix.abi }}'" "$RUNNER_TEMP/info"
-          unzip -l Sumire-Lab-0.2.apk > "$RUNNER_TEMP/files"
+          unzip -l candidate.apk > "$RUNNER_TEMP/files"
           if grep -q 'libMeltypeNative.so' "$RUNNER_TEMP/files"; then exit 1; fi
           grep 'assets/lab/english.txt' "$RUNNER_TEMP/files"
-          sha256sum Sumire-Lab-0.2.apk >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: build-${{ matrix.abi }}
-          path: Sumire-Lab-0.2.apk
-          archive: false
-          retention-days: 7
+          name: internal-only-do-not-install
+          path: candidate.apk
+          retention-days: 1
           if-no-files-found: error
         if: matrix.abi == 'arm64-v8a'
       - uses: actions/upload-artifact@v7
         if: matrix.abi == 'x86_64'
         with:
           name: emulator-only
-          path: Sumire-Lab-0.2.apk
+          path: candidate.apk
           retention-days: 1
       - name: Build disposable editor
         if: matrix.abi == 'x86_64'
@@ -128,9 +141,59 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install Sumire-Lab-0.2.apk
+            adb install candidate.apk
             adb install editor.apk
             bash device/test.sh
       - name: Diagnose emulator
         if: failure() && matrix.abi == 'x86_64'
         run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/sumire-lab-v01' && github.repository == 'Shimezii/Meltype-Android-Build'
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: sign
+      - uses: actions/download-artifact@v5
+        with:
+          name: internal-only-do-not-install
+          path: staging
+      - name: Verify ARM64 candidate
+        run: |
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify staging/candidate.apk
+          "$bt/aapt" dump badging staging/candidate.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='$((1001+3*GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/info"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
+      - name: Sign with the owner's persistent key
+        env:
+          SUMIRE_SIGNING_KEY: ${{ secrets.SUMIRE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUMIRE_SIGNING_KEY" ]; then
+            echo "::error::Set SUMIRE_SIGNING_KEY once. See docs/README.md. No temporary signing fallback."
+            exit 1
+          fi
+          umask 077
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          /usr/bin/python3 sign/material.py "$temp"
+          unset SUMIRE_SIGNING_KEY
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --key "$temp/key.pk8" --cert "$temp/cert.der" --out Sumire-Lab-Update.apk staging/candidate.apk
+          "$signer" verify --print-certs Sumire-Lab-Update.apk > "$temp/verified"
+          fp=$(sha256sum "$temp/cert.der" | cut -d' ' -f1)
+          grep -F "Signer #1 certificate SHA-256 digest: $fp" "$temp/verified" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Sumire-Lab-Update.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sumire-Lab-Update
+          path: Sumire-Lab-Update.apk
+          archive: false
+          retention-days: 14
+          if-no-files-found: error

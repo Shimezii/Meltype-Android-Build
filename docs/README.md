@@ -1,11 +1,11 @@
-# Sumire Lab 0.1
+# Sumire Lab 0.3
 
-スミレ 1.7.199 に Meltype 1.9.0-pre.1 の単語判定と入力支援を加えた試験版です。初版・公式版と別の ID です。設定と学習内容の自動移行はありません。
+スミレ 1.7.199 に Meltype 1.9.0-pre.1 の単語判定と入力支援を加えた試験版です。初版・公式版と別の ID です。旧版からの移行は下記の初回だけです。
 
 ## 最初の確認
 
 1. 初版や Gboard を有効にしたまま、GitHub Actions の ARM64 成果物をインストールします。
-2. Android の「キーボードの管理」で「Sumire Lab 0.1」を有効にします。アプリを開き「入力方法を切り替える」で選びます。
+2. Android の「キーボードの管理」で「Sumire Lab 0.3」を有効にします。アプリを開き「入力方法を切り替える」で選びます。
 3. 「スミレの設定・配列・クリップボード」からキーボードの種類に「ローマ字」を追加し、先頭に置きます。英語専用 QWERTY はかなに変換しません。
 4. Lab 画面上部の入力テスト欄で「くわ」と打ち、QWERTY を選び、続けて ai と打ちます。確定・削除・アプリ切り替えも確認します。
 5. 異常があれば別のキーボードに切り替え、「Lab 拡張を使う」をオフにして入力欄を開き直します。初版は消さずに残せます。
@@ -24,7 +24,7 @@
 ## 入力テストを再実行する
 
 1. [ブランチ](https://github.com/Shimezii/Meltype-Android-Build/tree/sumire-lab-v01)で build-request.txt に前回と異なる文字を入れ、同じブランチへコミットします。画面のブランチ名を確認してください。
-2. [Actions](https://github.com/Shimezii/Meltype-Android-Build/actions/workflows/lab01.yml) で両方のジョブが緑になったことを確認します。端末に入れるのは Sumire-Lab-0.1.apk だけです。emulator-only はテスト専用です。
+2. [Actions](https://github.com/Shimezii/Meltype-Android-Build/actions/workflows/lab01.yml) でビルドと publishが緑になったことを確認します。端末に入れるのは Sumire-Lab-Update.apk だけです。emulator-only はテスト専用です。
 3. 同じテスト APK を再検証する場合だけ、実行ページの URL 末尾の数字を device/retest.txt に1行で入れて保存します。emulator-only の期限は1日です。
 4. 実機ではパスワードを入力せず、まずメモアプリで「くわ」から QWERTY を選択し、ai → 削除 → i の順に入力します。テスト後に日本語と英字の切り替え、横画面、アプリ間の移動も確かめます。
 
@@ -32,15 +32,25 @@
 
 ## 更新署名
 
-CI は一時的なデバッグ署名です。別ビルドにそのまま上書きできる保証はありません。個人鍵を使う場合は最初のインストール前から毎回、検証済みの自分の APK だけに同じ鍵で署名してください。デバッグ属性は変わりません。
+初回のみ。既に鍵がある場合は作り直さないでください。
 
-JDK と Android SDK build-tools の keytool、aapt、apksigner を PATH に追加した Linux の Bash で、リポジトリ外に APK を置いて実行します。
+1. [key.html](https://github.com/Shimezii/Meltype-Android-Build/raw/refs/heads/sumire-lab-v01/sign/key.html) をダウンロードし、Chrome または PC のブラウザで開きます。ネット接続は不要です。「初回の鍵を作る」→「コピー」。鍵はパスワード管理アプリに保管してください。
+2. [Actions の Secret 登録](https://github.com/Shimezii/Meltype-Android-Build/settings/secrets/actions/new)で Name に SUMIRE_SIGNING_KEY、Secret にコピーした内容を入れて Add secret を押します。チャット、リポジトリのファイル、Variables には貼らないでください。クリップボード履歴も消してください。リポジトリの書き込み権限とワークフローの変更には注意してください。
+3. [ビルド開始](https://github.com/Shimezii/Meltype-Android-Build/edit/sumire-lab-v01/build-request.txt) で数字を変えて同じブランチにコミットします。publish 成功後に Sumire-Lab-Update.apk のみをインストール。internal-only と emulator-only はインストール禁止です。
+4. 0.1 / 0.2 の設定を移す場合、初回のインストール直後は「完了」を選び、まだ新アプリを開かずに次の手順を実行します。旧版を削除しないでください。
 
-```bash
-bash docs/sign-local.sh /path/to/Sumire-Lab-0.1.apk
-```
+### 初回の設定コピー
 
-初回はパスワードの設定が必要です。秘密鍵は ~/.sumire-personal/sumire.p12 です。パスワードとともに手元で安全にバックアップしてください。GitHub やチャットに添付しないでください。出力は元の APK と同じ場所の -personal.apk です。すでに一時署名版を入れた場合は設定の退避が先です。
+Android のメインユーザー用です。先に Gboard などへ切り替えます。[migrate.sh](https://github.com/Shimezii/Meltype-Android-Build/raw/refs/heads/sumire-lab-v01/device/migrate.sh) を保存します。下記のいずれか一方を使います。
+
+- 端末だけで行う場合は Download に保存し、root が使える端末の Termux で `su -c 'sh /sdcard/Download/migrate.sh'` を実行します。内容を確認したスクリプトだけに使ってください。キーボードに root 権限は不要です。
+- PC なら USB デバッグを有効にし、adb が使える状態でダウンロード先から `adb push migrate.sh /data/local/tmp/migrate.sh`、続けて `adb shell sh /data/local/tmp/migrate.sh` を実行します。完了後に USB デバッグをオフにします。
+
+Preferences copied が出たら新しいキーボードを有効にし、配列と入力を確認します。旧版は 0.2 優先で、なければ 0.1 を参照します。shared_prefs のみが対象で、別のデータベースにある辞書や履歴、Android 側の有効化状態などは移しません。移行先に設定があれば上書きせず停止します。
+
+### 以降の更新
+
+同じ鍵を保持し、同じブランチの新しい Sumire-Lab-Update.apk を開き「更新」を選びます。削除やデータ消去は不要です。「インストール」や署名エラーが出たら旧版を削除せず、実行概要の証明書 SHA-256 とアプリ ID を確認してください。固定 ID は com.kazumaproject.markdownhelperkeyboard.shimezii.lab です。内部設定名 lab01、証明書の生成条件、ワークフローの連番を維持します。試験版のデバッグ属性は残ります。
 
 ## 開発メモ
 

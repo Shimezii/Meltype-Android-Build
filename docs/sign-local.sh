@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Run locally with JDK and Android SDK build-tools on PATH, outside the repository.
+# Standalone installations only. Never mix local signing and GitHub signing.
 set -euo pipefail
+: "${LOCAL_ONLY:?Use the publish job for GitHub updates. Set LOCAL_ONLY=1 only for an independent signing identity.}"
 umask 077
-: "${1:?Usage: bash sign-local.sh path/to/Sumire-Lab-0.1.apk}"
+: "${1:?Usage: bash sign-local.sh path/to/candidate.apk}"
 apk=$(realpath "$1")
 out="${apk%.apk}-personal.apk"
 key="$HOME/.sumire-personal/sumire.p12"
@@ -10,7 +12,7 @@ key="$HOME/.sumire-personal/sumire.p12"
 for tool in apksigner keytool aapt; do command -v "$tool" >/dev/null; done
 apksigner verify "$apk"
 info=$(aapt dump badging "$apk")
-grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab01'" <<<"$info"
+grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'" <<<"$info"
 grep -F "native-code: 'arm64-v8a'" <<<"$info"
 mkdir -p "$(dirname "$key")"
 if [[ ! -e "$key" ]]; then

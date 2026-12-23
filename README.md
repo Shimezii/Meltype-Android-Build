@@ -1,6 +1,10 @@
 # Meltype-Android-Build
 
-## Sumire Lab 0.2
+## Sumire Lab 0.3 以降
+
+[初回の署名登録と設定の引き継ぎ](docs/README.md#更新署名) を先に確認してください。実機用は publish ジョブの Sumire-Lab-Update.apk だけです。以降の更新では旧アプリを削除しません。
+
+## 旧版 Sumire Lab 0.2
 
 [ARM64 APK](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51263936472/artifacts/17635221084) は日本時間 2026年12月30日15時37分頃まで取得できます。[端末テストとビルド](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51263936472) は両方成功しています。
 

@@ -18,7 +18,7 @@ def field():
             return e
     print(ET.tostring(tree, encoding='unicode')[:2500])
     raise RuntimeError('Test field missing')
-pkg='com.kazumaproject.markdownhelperkeyboard.shimezii.lab02'
+pkg='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'
 ime=pkg+'/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService'
 shell('settings','put','secure','show_ime_with_hard_keyboard','1')
 shell('ime','enable',ime)
