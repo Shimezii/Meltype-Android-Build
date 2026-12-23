@@ -12,7 +12,7 @@ public final class Words {
             "QWERTY くわーてぃ くわーてぃー くうぇるてぃ くぉーてぃ くわてぃ",
             "Android あんどろいど","GitHub ぎっとはぶ","ChatGPT ちゃっとじーぴーてぃー ちゃっとじーぴーてぃ",
             "Lightroom らいとるーむ","Photoshop ふぉとしょっぷ","NVIDIA えぬびでぃあ",
-            "Google ぐーぐる","Gboard じーぼーど","Meltype めるたいぷ","Sumire すみれ",
+            "Google ぐーぐる","Gmail じーめーる ぐーぐるめーる","Gboard じーぼーど","Meltype めるたいぷ","Sumire すみれ",
             "Illustrator いらすとれーたー","After Effects あふたーえふぇくつ",
             "Adobe あどび","Windows うぃんどうず","YouTube ゆーちゅーぶ",
             "Gemini じぇみに","HyperOS はいぱーおーえす","POCO ぽこ","Xiaomi しゃおみ",
@@ -89,6 +89,30 @@ public final class Words {
         for(char c:s.toCharArray())b.append(c>='ァ'&&c<='ヶ'?(char)(c-96):c>='！'&&c<='～'?(char)(c-65248):c);
         return b.toString().toLowerCase(Locale.ROOT);
     }
+    // Recover a candidate only from mixed Latin/kana preedit if the key trace is lost.
+    // Pure Japanese is deliberately excluded; never use this to rewrite the editor.
+    private static final Map<Character,String> BASIC_ROMAJI=new HashMap<>();
+    static {
+        String kana="あいうえおかきくけこがぎぐげごさしすせそざじずぜぞたちつてとだぢづでどなにぬねのはひふへほばびぶべぼぱぴぷぺぽまみむめもやゆよらりるれろわをん";
+        String[] roman="a i u e o ka ki ku ke ko ga gi gu ge go sa si su se so za zi zu ze zo ta ti tu te to da di du de do na ni nu ne no ha hi hu he ho ba bi bu be bo pa pi pu pe po ma mi mu me mo ya yu yo ra ri ru re ro wa wo n".split(" ");
+        for(int i=0;i<kana.length();i++)BASIC_ROMAJI.put(kana.charAt(i),roman[i]);
+    }
+    public static String recoverMixed(String input){
+        String s=normalize(input);
+        if(s.length()<3||s.length()>24)return "";
+        boolean ascii=false,kana=false;
+        StringBuilder out=new StringBuilder();
+        for(char c:s.toCharArray()){
+            if(c>='a'&&c<='z'){ascii=true;out.append(c);}
+            else{
+                String r=BASIC_ROMAJI.get(c);
+                if(r==null)return "";
+                kana=true;out.append(r);
+            }
+            if(out.length()>24)return "";
+        }
+        return ascii&&kana?out.toString():"";
+    }
     public static List<String> suggest(String input,String raw,String custom,boolean dictionary,boolean typo,boolean english){
         if(input.isEmpty()||input.length()>48)return Collections.emptyList();
         String kana=normalize(input), key=normalize(raw.isEmpty()?input:raw);
@@ -105,6 +129,10 @@ public final class Words {
             if(kana.equals("あい") || kana.equals("えーあい") || kana.equals("えいあい")){
                 found.add("AI");
                 found.add("ai");
+            }
+            if(key.equals("gmail") || kana.equals("じーめーる") || recoverMixed(kana).equals("gmail")){
+                found.add("gmail");
+                found.add("Gmail");
             }
             String acronym=acronymReadings.get(kana);
             if(acronym!=null)found.add(acronym);

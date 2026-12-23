@@ -2,6 +2,13 @@ package lab.sumire;
 public class Checks {
     public static void main(String[] args) throws Exception{
         assert KeyUsage.KEYS.size()==52;
+        assert Words.recoverMixed("ｇまいｌ").equals("gmail");
+        assert Words.recoverMixed("そｆｔｗ").equals("softw");
+        assert Words.recoverMixed("gmail").isEmpty();
+        assert Words.recoverMixed("あい").isEmpty();
+        assert Words.recoverMixed("gまいl@example.com").isEmpty();
+        assert Words.suggest("ｇまいｌ","","",true,false,false).containsAll(java.util.List.of("gmail","Gmail"));
+        assert Words.suggest("ｇまいｌ","","",false,false,false).isEmpty();
         assert Words.suggest("あい","ai","",true,false,false).containsAll(java.util.List.of("AI","ai"));
         assert Words.suggest("アイ","ai","",true,false,false).contains("AI");
         assert Words.suggest("えーぴーあい","","",true,false,false).contains("API");

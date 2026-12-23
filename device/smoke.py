@@ -119,9 +119,9 @@ if len(sys.argv)>1:
         actual=field().get('text')
         print('Preview',repr(actual),'expected',repr(value),flush=True)
         assert actual==value, actual
-    def fresh():
+    def fresh(private=False):
         shell('am','force-stop','lab.editor')
-        shell('am','start','-W','-n','lab.editor/.Typing')
+        shell('am','start','-W','-n','lab.editor/.Typing','--ez','private',str(private).lower())
         time.sleep(2)
         tap(field())
         time.sleep(3)
@@ -154,6 +154,23 @@ if len(sys.argv)>1:
         shell('input','tap',*keys[c])
     time.sleep(2)
     expect('SSDのかかく')
+
+    fresh()
+    type_word('gmail')
+    for _ in range(10):
+        if 'gmail-both-lists' in events(): break
+        time.sleep(.5)
+    assert 'gmail-both-lists' in events(), 'Gmail missing from normal or expanded candidate list'
+    print('PASS Gmail in both candidate lists')
+    fresh(private=True)
+    adb('logcat','-c')
+    type_word('gmail')
+    for _ in range(10):
+        if 'gmail-both-lists' in events(): break
+        time.sleep(.5)
+    assert 'gmail-both-lists' in events(), 'Gmail missing in no-personalized-learning editor'
+    assert 'fixture raw=' not in events(), 'Private editor retained a raw key trace'
+    print('PASS read-only Gmail candidate in both lists, with learning prohibited')
 
     fresh()
     type_word('miri')

@@ -16,6 +16,7 @@ public class Typing extends android.app.Activity {
     android.widget.EditText field=new android.widget.EditText(this);
     field.setHint("Test");
     field.setInputType(1);
+    if(getIntent().getBooleanExtra("private",false))field.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
     setContentView(field,new android.view.ViewGroup.LayoutParams(-1,480));
   }
 }
@@ -27,3 +28,4 @@ javac -source 8 -target 8 -cp "$sdk" -d classes Typing.java
 "$bt/zipalign" 4 raw.apk editor.apk
 keytool -genkeypair -alias test -keystore temp.jks -storepass ephemeral -keyalg RSA -dname CN=Emulator
 "$bt/apksigner" sign --ks temp.jks --ks-pass pass:ephemeral editor.apk
+

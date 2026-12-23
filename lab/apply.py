@@ -35,8 +35,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.12.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12').replace('@string/title_activity_main','Sumire Lab 0.12'))
+replace(grad,'versionName "1.7.199"','versionName "0.12.1-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.12.1').replace('@string/title_activity_main','Sumire Lab 0.12.1'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -46,7 +46,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.12.1</string></resources>')
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -71,8 +71,9 @@ after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
         if (labSafe() && inputString.value==input && currentCandidateStripInput==input &&
             !isHenkan.get() && stringInTail.get().isEmpty() && !isBunsetsuCursorMoveSessionActive()) {
             val updated=labCandidates(input,currentCandidateStripCandidates)
-            if (updated!=currentCandidateStripCandidates) {
-                currentCandidateStripFullCandidates=labCandidates(input,currentCandidateStripFullCandidates)
+            val updatedFull=labCandidates(input,currentCandidateStripFullCandidates)
+            if (updated!=currentCandidateStripCandidates || updatedFull!=currentCandidateStripFullCandidates) {
+                currentCandidateStripFullCandidates=updatedFull
                 currentCandidateStripCandidates=updated
                 refreshCandidateStripContent()
             }
@@ -92,10 +93,13 @@ after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
 
     private fun labCandidates(input: String, original: List<Candidate>): List<Candidate> =
         runCatching {
-            if (!labSafe() || input != inputString.value || isHenkan.get() ||
+            if (currentInputType.isPassword() || suppressSuggestions || dictionaryInputConnection != null ||
+                input != inputString.value || isHenkan.get() ||
+                currentInputModeForSession != InputMode.ModeJapanese ||
                 stringInTail.get().isNotEmpty() || isBunsetsuCursorMoveSessionActive() ||
                 (qwertyMode.value != TenKeyQWERTYMode.TenKeyQWERTYRomaji &&
                  qwertyMode.value != TenKeyQWERTYMode.TenKeyQWERTY)) original
+            else if(!labSafe())labSession.enrichStateless(input,original)
             else {
                 labSession.setLearningAllowed(isLearningWriteEnabled())
                 labSession.enrich(input, original)
@@ -113,6 +117,19 @@ replace(ime,'''currentCandidateStripCandidates = candidates
         currentCandidateStripFullCandidates = if (candidates === fullCandidates)
             currentCandidateStripCandidates else labCandidates(input, fullCandidates)
         currentCandidateStripInput =''')
+# Preserve Lab candidates across alternate publishers, notably asynchronous Zenz strip updates.
+replace(ime,'''                currentCandidateStripCandidates = candidates
+                if (candidates.isEmpty()) {''','''                currentCandidateStripCandidates = if(input!=null)labCandidates(input,candidates) else candidates
+                if(input!=null && input==currentCandidateStripInput && candidates.isNotEmpty() && !isHenkan.get()){
+                    currentCandidateStripFullCandidates=labCandidates(input,currentCandidateStripFullCandidates)
+                }
+                if (candidates.isEmpty()) {''')
+replace(ime,'''                currentCandidateStripCandidates = candidates
+                currentCandidateStripFullCandidates = fullCandidates
+                currentCandidateStripInput =''','''                currentCandidateStripCandidates = if(input!=null)labCandidates(input,candidates) else candidates
+                currentCandidateStripFullCandidates = if(candidates===fullCandidates)currentCandidateStripCandidates
+                    else if(input!=null)labCandidates(input,fullCandidates) else fullCandidates
+                currentCandidateStripInput =''')
 replace(ime,'''handleQwertyKeyRelease(qwertyKey, tap, variations, GestureType.Tap)''','''val beforeLab = inputString.value
                     handleQwertyKeyRelease(qwertyKey, tap, variations, GestureType.Tap)
                     runCatching {
@@ -235,6 +252,10 @@ if abi == 'x86_64':
     after(ime,'customScreenCandidateResult.value = input to candidates\n        candidatePublishVersion++','''
         val strip = mainLayoutBinding?.suggestionRecyclerView
         strip?.postDelayed({
+            if(inputString.value==input && (lab.sumire.Words.recoverMixed(input)=="gmail" || input=="gmail") &&
+                currentCandidateStripCandidates.any { it.string=="gmail" || it.string=="Gmail" } &&
+                currentCandidateStripFullCandidates.any { it.string=="gmail" || it.string=="Gmail" })
+                android.util.Log.i("LabTestKey","gmail-both-lists")
             if(input=="あい" && suggestionAdapter?.suggestions?.any { it.string=="AI" }==true &&
                 suggestionAdapter?.suggestions?.any { it.string=="ai" }==true)
                 android.util.Log.i("LabTestKey","ai-candidates")

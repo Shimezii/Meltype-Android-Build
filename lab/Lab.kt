@@ -11,6 +11,7 @@ import com.kazumaproject.markdownhelperkeyboard.converter.candidate.Candidate
 class Lab(private val context: Context, private val rewrite:(String,String)->Boolean, private val refresh:(String)->Unit) {
     private val prefs by lazy { context.getSharedPreferences("lab01", Context.MODE_PRIVATE) }
     @Volatile private var allowed = false
+    @Volatile private var statelessAllowed = false
     @Volatile private var trace = Pair("", "")
     private val memory=PreferenceMemory(context)
     private var previousWord=""
@@ -81,6 +82,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         pendingKana=null
         result=null
         allowed = false
+        statelessAllowed = false
         trace = "" to ""
         last = 0
     }
@@ -90,14 +92,20 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         if (editor == null || !prefs.getBoolean("enabled", true)) return
         val type = editor.inputType
         if ((type and InputType.TYPE_MASK_CLASS) != InputType.TYPE_CLASS_TEXT ||
-            (editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0 ||
             (type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) return
-        if ((type and InputType.TYPE_MASK_VARIATION) !in listOf(0, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
-                InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
-                InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT)) return
+        val variation=type and InputType.TYPE_MASK_VARIATION
+        val ordinary=variation in listOf(0, InputType.TYPE_TEXT_VARIATION_SHORT_MESSAGE,
+            InputType.TYPE_TEXT_VARIATION_LONG_MESSAGE, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT)
+        // Read-only dictionary is allowed even when the editor requests no personalized learning.
+        // Passwords, fields requesting no suggestions, and other sensitive variants remain excluded.
+        statelessAllowed=ordinary || variation in listOf(InputType.TYPE_TEXT_VARIATION_URI,
+            InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS)
+        if(!statelessAllowed)return
+        if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true)) Detector.start(context)
+        if(!ordinary || (editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING)!=0)return
         allowed = true
         if(adaptiveOn())LocalPrediction.start(context)
-        if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true)) Detector.start(context)
     }
 
     /** Preserve the original reading until a complete term matches. Never commit. */
@@ -188,17 +196,19 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         edit.putInt(key,prefs.getInt(key,0)+1)
     }
     fun enrich(input:String, base:List<Candidate>):List<Candidate> {
-        if (!allowed || input.isBlank() || input.length>48) return base
+        if (!allowed) return enrichStateless(input,base)
+        if (input.isBlank() || input.length>48) return base
         if (!prefs.getBoolean("stats",false)) return enrichInternal(input,base)
         val begin=android.os.SystemClock.elapsedRealtimeNanos()
         return try { enrichInternal(input,base) }
         finally { LabMetrics.record(android.os.SystemClock.elapsedRealtimeNanos()-begin) }
     }
     private fun enrichInternal(input:String, base:List<Candidate>):List<Candidate> {
-        val raw=trace.takeIf { it.first==input }?.second.orEmpty()
+        val traced=trace.takeIf { it.first==input }?.second.orEmpty()
+        val raw=traced.ifEmpty { Words.recoverMixed(input) }
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
-        val core=result?.takeIf { coreOn() && raw.isNotEmpty() && it!=input }
-        val alternate=if(liveOn() && raw.isNotEmpty())live.reading(raw)?.takeIf { it!=input && input==result } else null
+        val core=result?.takeIf { coreOn() && traced.isNotEmpty() && it!=input }
+        val alternate=if(liveOn() && traced.isNotEmpty())live.reading(traced)?.takeIf { it!=input && input==result } else null
         val englishMore=if((prefs.getBoolean("englishPredict",true)||prefs.getBoolean("englishTypos",true)) && raw.length>=4 && (Words.normalize(input).any { it in 'a'..'z' } || english || core!=null)){
             Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
         }else emptyList()
@@ -206,13 +216,25 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val standard=if(base.isEmpty())emptyList() else (listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
             prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+englishMore.take(3)).filter { it!=input }.distinct().take(7)
         val add=(personal+standard).filter { it!=input }.distinct().take(10)
-        if(add.isEmpty())return reorder(input,base)
+        return reorder(input,addCandidates(input,base,add))
+    }
+
+    /** No raw key trace, context, shortcuts, learning, metrics or worker requests. */
+    fun enrichStateless(input:String,base:List<Candidate>):List<Candidate>{
+        if(!statelessAllowed || !prefs.getBoolean("enabled",true) || input.isBlank() || input.length>48 || base.isEmpty())return base
+        val raw=Words.recoverMixed(input)
+        val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
+        val add=Words.suggest(input,raw,"",prefs.getBoolean("dict",true),false,known)
+        return addCandidates(input,base,add)
+    }
+    private fun addCandidates(input:String,base:List<Candidate>,add:List<String>):List<Candidate>{
+        if(add.isEmpty())return base
         val extra=add.map { word ->
             base.firstOrNull { it.string==word && it.type.toInt()==9 && it.length.toInt()==input.length }
                 ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
         }.filter { it.string!=base.firstOrNull()?.string }
-        if(extra.isEmpty())return reorder(input,base)
-        return reorder(input,base.take(1)+extra+base.drop(1).filterNot { it.type.toInt()==9 && it.effectiveLength==input.length && extra.any { x->x.string==it.string } })
+        if(extra.isEmpty())return base
+        return base.take(1)+extra+base.drop(1).filterNot { it.type.toInt()==9 && it.effectiveLength==input.length && extra.any { x->x.string==it.string } }
     }
 
     /** Per-key, orientation-specific running mean. No event history or timestamps saved. */
