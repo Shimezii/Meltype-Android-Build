@@ -8,6 +8,8 @@ permissions:
   contents: read
 jobs:
   signing-ready:
+    # One-time settings retest uses already-built, verified APKs from run 29.
+    if: github.event_name != 'push' || github.event.before != '4a8e5b5823e3a8edd04da850c6c5ea542cbb4eb1' || !contains(github.event.head_commit.message, '[retest-0123]')
     runs-on: ubuntu-24.04
     outputs:
       ready: ${{ steps.check.outputs.ready }}

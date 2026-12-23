@@ -1,0 +1,182 @@
+name: Sumire Lab 0.12.3 settings retest and release
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/retest-0123.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  retest-settings:
+    if: github.repository == 'Shimezii/Meltype-Android-Build' && github.ref == 'refs/heads/sumire-lab-v01'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify original build and passed input tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/actions/runs/51429270604" | jq -e '.head_sha == "4a8e5b5823e3a8edd04da850c6c5ea542cbb4eb1" and .status == "completed" and .conclusion == "failure"'
+          gh api "repos/$repo/actions/runs/51429270604/jobs" | jq -e 'any(.jobs[]; .id == 158917668727 and .conclusion == "success") and any(.jobs[]; .id == 158917668736 and .conclusion == "failure")'
+          gh api "repos/$repo/actions/artifacts/17705366256" | jq -e '.name == "emulator-only" and .expired == false and .digest == "sha256:234032926e995efc8a1f5520486b2f74369c05632c1a59cec1eb559ec59e200b"'
+          gh api "repos/$repo/actions/artifacts/17705471363" | jq -e '.name == "internal-only-do-not-install" and .expired == false and .digest == "sha256:7149f2eb07db21d2686f9e6e895f7d9d98f507217dcaa86836d5ae547e957db7"'
+          gh run view 51429270604 --repo "$repo" --job 158917668736 --log > "$RUNNER_TEMP/prior.log"
+          grep -F 'PASS Gmail in both candidate lists' "$RUNNER_TEMP/prior.log"
+          grep -F 'PASS read-only Gmail candidate in both lists' "$RUNNER_TEMP/prior.log"
+          grep -F 'PASS Google flags: read-only Gmail candidate' "$RUNNER_TEMP/prior.log"
+          grep -F 'PASS Bare Browser flags: read-only Gmail candidate' "$RUNNER_TEMP/prior.log"
+          grep -F 'PASS learned completion restored and selected offline' "$RUNNER_TEMP/prior.log"
+          grep -F 'Encrypted model persisted' "$RUNNER_TEMP/prior.log"
+          grep -F 'Unknown option: --activity-new-task' "$RUNNER_TEMP/prior.log"
+      - uses: actions/download-artifact@v5
+        with:
+          name: emulator-only
+          github-token: ${{ github.token }}
+          run-id: 51429270604
+      - uses: android-actions/setup-android@v4
+      - name: Verify same emulator APK and build disposable editor
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify candidate.apk
+          "$bt/aapt" dump badging candidate.apk > "$RUNNER_TEMP/x86-info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='1089' versionName='0.12.3-lab'" "$RUNNER_TEMP/x86-info"
+          grep -F "native-code: 'x86_64'" "$RUNNER_TEMP/x86-info"
+          bash device/editor.sh
+      - name: Enable virtual device
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          profile: pixel_6
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install candidate.apk
+            adb install editor.apk
+            adb shell ime enable com.kazumaproject.markdownhelperkeyboard.shimezii.lab/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService
+            adb shell ime set com.kazumaproject.markdownhelperkeyboard.shimezii.lab/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService
+            python3 device/settings_ui.py
+      - name: Diagnose emulator
+        if: failure()
+        run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
+
+  publish:
+    needs: retest-settings
+    runs-on: ubuntu-24.04
+    if: github.ref == 'refs/heads/sumire-lab-v01' && github.repository == 'Shimezii/Meltype-Android-Build'
+    timeout-minutes: 12
+    outputs:
+      apk_name: ${{ steps.filename.outputs.apk_name }}
+      artifact_name: ${{ steps.filename.outputs.artifact_name }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          ref: 4a8e5b5823e3a8edd04da850c6c5ea542cbb4eb1
+          sparse-checkout: sign
+      - uses: actions/download-artifact@v5
+        with:
+          name: internal-only-do-not-install
+          path: staging
+          github-token: ${{ github.token }}
+          run-id: 51429270604
+      - name: Verify ARM64 candidate
+        run: |
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify staging/candidate.apk
+          "$bt/aapt" dump badging staging/candidate.apk > "$RUNNER_TEMP/info"
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='1088' versionName='0.12.3-lab'" "$RUNNER_TEMP/info"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
+      - name: Sign with the owner's persistent key
+        env:
+          SUMIRE_SIGNING_KEY: ${{ secrets.SUMIRE_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SUMIRE_SIGNING_KEY" ]; then
+            echo "::error::Set SUMIRE_SIGNING_KEY once. See docs/README.md. No temporary signing fallback."
+            exit 1
+          fi
+          umask 077
+          temp=$(mktemp -d)
+          trap 'rm -rf "$temp"' EXIT
+          /usr/bin/python3 sign/material.py "$temp"
+          unset SUMIRE_SIGNING_KEY
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --key "$temp/key.pk8" --cert "$temp/cert.der" --out Sumire-Lab-Update.apk staging/candidate.apk
+          "$signer" verify --print-certs Sumire-Lab-Update.apk > "$temp/verified"
+          fp=$(sha256sum "$temp/cert.der" | cut -d' ' -f1)
+          test "$fp" = "8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98"
+          grep -F "Signer #1 certificate SHA-256 digest: $fp" "$temp/verified" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum Sumire-Lab-Update.apk >> "$GITHUB_STEP_SUMMARY"
+      - name: Name verified APK from manifest version
+        id: filename
+        run: |
+          set -euo pipefail
+          apk_name=$(python3 sign/apk-name.py "$RUNNER_TEMP/info")
+          mv Sumire-Lab-Update.apk "$apk_name"
+          sha256sum "$apk_name" >> "$GITHUB_STEP_SUMMARY"
+          echo "apk_name=$apk_name" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=${apk_name%.apk}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.filename.outputs.artifact_name }}
+          path: ${{ steps.filename.outputs.apk_name }}
+          retention-days: 14
+          if-no-files-found: error
+
+  direct-apk:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    if: github.ref == 'refs/heads/sumire-lab-v01' && github.repository == 'Shimezii/Meltype-Android-Build'
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: sign
+      - uses: actions/download-artifact@v5
+        with:
+          name: ${{ needs.publish.outputs.artifact_name }}
+      - name: Verify and publish existing signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_NAME: ${{ needs.publish.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          bt="$ANDROID_HOME/build-tools/36.0.0"
+          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
+          "$bt/apksigner" verify --verbose --print-certs "$APK_NAME" > verified.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' verified.txt
+          "$bt/aapt" dump badging "$APK_NAME" > info.txt
+          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'" info.txt
+          grep -F "native-code: 'arm64-v8a'" info.txt
+          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" info.txt)
+          code=$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" info.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-lab$ && "$code" =~ ^[0-9]+$ ]]
+          test "$APK_NAME" = "$(python3 sign/apk-name.py info.txt)"
+          tag="sumire-lab-${version%-lab}-$code"
+          sha256sum "$APK_NAME" > SHA256SUMS.txt
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" "$APK_NAME" SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" --target 4a8e5b5823e3a8edd04da850c6c5ea542cbb4eb1 --prerelease \
+              --title "Sumire Lab $version (ARM64)" \
+              --notes "Run 29 input tests passed; settings retest passed using the same APK. Build: https://github.com/$GITHUB_REPOSITORY/actions/runs/51429270604 ; retest: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi
+          curl --fail --location --max-time 100 --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME" -o downloaded.apk
+          cmp "$APK_NAME" downloaded.apk
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME" >> "$GITHUB_STEP_SUMMARY"

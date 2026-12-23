@@ -56,7 +56,9 @@ if adb("shell","settings","get","secure","navigation_mode").strip()!="2":
 gestural=adb("shell","settings","get","secure","navigation_mode").strip()=="2"
 # Start a fresh settings task, not a retained IME/overlay or prior settings page.
 adb("shell","am","force-stop",pkg)
-print(adb("shell","am","start","-W","--activity-new-task","--activity-clear-task","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
+# 'am start' already creates a task when invoked from the shell after force-stop.
+# Do not pass unsupported named flags (API 35 rejected --activity-new-task).
+print(adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
 time.sleep(4)
 assert_header("設定")
 tap("AI・日英判定")
