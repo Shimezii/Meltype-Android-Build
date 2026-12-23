@@ -79,6 +79,23 @@ public class Checks {
         assert personal.suggest("pass","pass","",true).isEmpty();
         for(int i=0;i<300;i++)personal.learn("東京"+(char)(0x4e00+i),"","東京"+(char)(0x4e00+i),"");
         assert AdaptiveLexicon.decode(personal.encode()).suggest("そｆ","sof","",true).isEmpty();
+        for(int profile=0;profile<=2;profile++){
+            java.util.Set<Character> seen=new java.util.HashSet<>();
+            for(char c='a';c<='z';c++)seen.add(VowelLayout.remap(c,profile));
+            assert seen.size()==26;
+            assert VowelLayout.remap('1',profile)=='1';
+            assert VowelLayout.remap('ー',profile)=='ー';
+            assert VowelLayout.remap('A',profile)==Character.toUpperCase(VowelLayout.remap('a',profile));
+        }
+        assert VowelLayout.remap('g',2)=='a';
+        assert VowelLayout.remap('h',2)=='i';
+        assert VowelLayout.remap('j',2)=='u';
+        assert VowelLayout.remap('k',2)=='e';
+        assert VowelLayout.remap('l',2)=='o';
+        assert CandidateInk.kind("CFexpress",9)==1;
+        assert CandidateInk.kind("SSDの価格",9)==2;
+        assert CandidateInk.kind("日本語",9)==0;
+        assert CandidateInk.kind("にほんご",15)==3;
         System.out.println("Live, suggestion, and local prediction checks passed");
     }
 }

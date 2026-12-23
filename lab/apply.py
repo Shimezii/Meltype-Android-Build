@@ -26,14 +26,18 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
+q_module=root/'qwerty_keyboard/src/main/java/lab/sumire'
+q_module.mkdir(parents=True,exist_ok=True)
+copy(src/'VowelLayout.java',q_module)
+adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.7.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.7').replace('@string/title_activity_main','Sumire Lab 0.7'))
+replace(grad,'versionName "1.7.199"','versionName "0.8.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.8').replace('@string/title_activity_main','Sumire Lab 0.8'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:windowSoftInputMode="adjustResize"
@@ -42,7 +46,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.7</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.8</string></resources>')
 
 # Keep the upstream key listener, range handling and InputConnection writes.
 after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
@@ -112,6 +116,44 @@ after(ime,'val editTarget = sizeEditTarget(mode)\n        val independentTarget 
                 return legacy.copy(qwertyHeightPref=prefs.getInt("height",280).coerceIn(200,380),
                     qwertyWidthPref=prefs.getInt("width",100).coerceIn(75,100))
         }''')
+# Japanese-only letter permutation. Preserve physical symbol variations, number and English layers.
+after(q,'    private var requestedGlideMode = false','''
+    private val labPrefs by lazy { context.getSharedPreferences("lab01",0) }
+    private var labRenderedProfile=0
+    private fun labProfile():Int = if (romajiModeState.value && qwertyMode.value==QWERTYMode.Default) labRenderedProfile else 0
+    fun refreshLabLayout(){
+        if(qwertyMode.value==QWERTYMode.Default) attachDefaultKeyLabels()
+    }
+    private fun labLetter(c:Char?):Char? = c?.let { lab.sumire.VowelLayout.remap(it,labProfile()) }
+''')
+after(q,'    private fun attachDefaultKeyLabels() {','''
+        labRenderedProfile=if(romajiModeState.value && labPrefs.getBoolean("enabled",true)) labPrefs.getInt("vowelLayout",0).coerceIn(0,2) else 0
+''')
+after(ime,'syncRuntimeInputPreferences()\n        mainLayoutBinding?.morseViewOrNull?.let(::configureMorseView)','        updateQwertyOnActiveSurface { refreshLabLayout() }')
+replace(q,'''val buttons = if (romajiModeState.value) defaultQWERTYButtonsRoman else defaultQWERTYButtons
+        for (i in buttons.indices) {
+            buttons[i].text = chars[i].toString()''','''val buttons = if (romajiModeState.value) defaultQWERTYButtonsRoman else defaultQWERTYButtons
+        for (i in buttons.indices) {
+            buttons[i].text = labLetter(chars[i]).toString()''')
+replace(q,'                tap = info.tap,\n                cap = info.capChar,','                tap = labLetter(info.tap),\n                cap = labLetter(info.capChar),')
+# Do not mix touch learning from two layouts. Reuse normal geometry only.
+# Keep candidate selection styling and normal palette. Only tint non-highlighted normal candidates.
+after(adapter,'        holder.itemView.isPressed = isHighlighted','''
+        if (allowYomi && !isHighlighted && !isFormula && floatingPanelWidth<=0 &&
+            holder.itemView.context.getSharedPreferences("lab01",0).let {
+                it.getBoolean("enabled",true) && it.getBoolean("candidateInk",true)
+            }) {
+            val kind=lab.sumire.CandidateInk.kind(suggestion.string,suggestion.type.toInt())
+            val light=androidx.core.graphics.ColorUtils.calculateLuminance(holder.text.currentTextColor)>0.5
+            val color=when(kind){
+                1 -> if(light) 0xff90caf9.toInt() else 0xff075ca8.toInt()
+                2 -> if(light) 0xffce93d8.toInt() else 0xff76258d.toInt()
+                3 -> if(light) 0xffffcc80.toInt() else 0xff9a4a00.toInt()
+                else -> null
+            }
+            color?.let { holder.text.setTextColor(it) }
+        }
+''')
 # Only remap an alphabetic hit to a neighbouring letter. Symbols and geometry edits are untouched.
 replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
     var labSample: ((Char, Float, Float) -> Unit)? = null
@@ -119,7 +161,7 @@ replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
 
     private fun findButtonUnder(x: Int, y: Int): View? {
         val original = originalButtonUnder(x,y) ?: return null
-        if (!geometry.isDefault || labOffset == null || qwertyMode.value != QWERTYMode.Default) return original
+        if (!geometry.isDefault || labOffset == null || qwertyMode.value != QWERTYMode.Default || labProfile()!=0) return original
         return runCatching {
             val ch = (original as? QWERTYButton)?.glideKeyCharOrNull() ?: return original
             if (ch !in 'a'..'z') return original
@@ -133,7 +175,7 @@ replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
 
     private fun originalButtonUnder(x: Int, y: Int): View? {''')
 after(q,'override fun onTouchEvent(event: MotionEvent): Boolean {','''
-        if (!isCursorMode && geometry.isDefault && qwertyMode.value == QWERTYMode.Default &&
+        if (!isCursorMode && geometry.isDefault && qwertyMode.value == QWERTYMode.Default && labProfile()==0 &&
             (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
             runCatching {
                 val x = event.getX(event.actionIndex)

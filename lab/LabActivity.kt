@@ -57,7 +57,7 @@ class LabActivity: Activity() {
             setBackgroundColor(Color.rgb(244,247,252))
             addView(column)
         })
-        label("Sumire Lab  0.7",26f)
+        label("Sumire Lab  0.8",26f)
         label("設定変更後はキーボードを閉じて開き直してください。")
         button("スミレの設定・配列・クリップボード") {
             startActivity(Intent(this,MainActivity::class.java))
@@ -75,6 +75,8 @@ class LabActivity: Activity() {
         toggle("realtime","日英の判定を入力欄に反映",true)
         label("Core がオンのとき、日本語QWERTYの未確定文字を自動で切り替えます。入力欄への反映をオフにすると候補のみになります。")
         label("変換候補",21f)
+        toggle("candidateInk","候補を文字種別に色分け",true)
+        label("青：英字　紫：日英混在　オレンジ：読み訂正。日本語と選択中の候補は従来色。")
         label("先頭は通常スミレの候補です。学習した候補は、選択回数に応じて上位になります。")
         toggle("autoLatin","SSD などを入力中に英字で表示",true)
         label("登録済みの用語は自動で英字に戻します。確定前に削除できます。")
@@ -125,6 +127,19 @@ class LabActivity: Activity() {
                 Toast.makeText(this,"保存しました",Toast.LENGTH_SHORT).show()
             }
         }
+        label("日本語ローマ字配列",21f)
+        val layouts=listOf("標準 QWERTY","母音を右側上段（4キー変更）","母音を右側中段（10キー変更）")
+        val group=RadioGroup(this)
+        for((i,name) in layouts.withIndex()){
+            group.addView(RadioButton(this).apply { id=View.generateViewId(); text=name })
+        }
+        group.check(group.getChildAt(prefs.getInt("vowelLayout",0).coerceIn(0,2)).id)
+        group.setOnCheckedChangeListener { _,id ->
+            val index=(0 until group.childCount).firstOrNull { group.getChildAt(it).id==id } ?: 0
+            prefs.edit().putInt("vowelLayout",index).apply()
+        }
+        column.addView(group)
+        label("英語モード・数字・記号の配列は変わりません。リマップ中は既存のタップ位置学習を一時停止します。")
         label("縦画面のローマ字配列",21f)
         toggle("size","サイズを上書き",false)
         slider("height","高さ（dp）",200,380,280)

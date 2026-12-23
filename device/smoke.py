@@ -52,6 +52,20 @@ def type_word(word):
     time.sleep(1)
 def events():
     return adb('logcat','-d','-s','LabTestKey:I','-v','raw')
+if '--layout-only' in __import__('sys').argv:
+    assert len(keys)==26, keys
+    ordered=sorted('aiueo',key=lambda c:int(keys[c][0]))
+    assert ordered==list('aiueo'), keys
+    assert len({keys[c][1] for c in 'aiueo'})==1, keys
+    type_word('konnichiha')
+    assert field().get('text')=='こんにちは', field().get('text')
+    shell('input','swipe','990',keys['m'][1],'990',keys['m'][1],'65')
+    time.sleep(1)
+    assert field().get('text')=='こんにち',field().get('text')
+    type_word('ha')
+    assert field().get('text')=='こんにちは',field().get('text')
+    print('PASS remapped Japanese keys, delete and retype',flush=True)
+    __import__('sys').exit(0)
 type_word('kuwa')
 report=events()
 print('Events',report[-650:],flush=True)
