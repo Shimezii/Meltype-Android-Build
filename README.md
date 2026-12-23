@@ -1,6 +1,14 @@
 # Meltype-Android-Build
 
-## Sumire Lab 0.5
+## Sumire Lab 0.5.1
+
+[上書き更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51309534507/artifacts/17653778052) を解凍し、Sumire-Lab-Update.apk を開きます。設定変更は不要です。
+
+「英語読み・単位・短縮候補」をオンにすると、みり → mm、みりめーとる → mm、３５みり → 35mm、ぎがばいと → GB などの候補を出します。数字と読みが同じ未確定文字列に入っている場合にまとめて変換できます。自動確定や自動置換は行いません。短縮入力の既存登録は優先します。
+
+[単位辞書](lab/Units.java) に完全一致の読みと単位を定義しています。数値範囲、カメラの型番、文中の単位の置換は今回の対象外です。[入力テスト](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51309534507)
+
+## 旧版 Sumire Lab 0.5
 
 [更新用 ZIP](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51301810841/artifacts/17651705234) を解凍して Sumire-Lab-Update.apk を開き、0.4 に上書きします。署名設定と移行のやり直しは不要です。
 

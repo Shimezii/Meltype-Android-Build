@@ -1,0 +1,47 @@
+name: Verify signed 0.5 to 0.5.1 upgrade
+on:
+  push:
+    branches: [sumire-lab-v01]
+    paths: ['.github/workflows/upgrade051.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - name: Verify both published files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --max-time 80 --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17651705234/zip" -o old.zip
+          echo 'bdf5d0a63ec44235c0a7b04227093489112f12c2d25e0422025b7c261c0ef128  old.zip' | sha256sum -c -
+          unzip -p old.zip Sumire-Lab-Update.apk > old.apk
+          curl --fail --location --max-time 80 --retry 3 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17653778052/zip" -o new.zip
+          echo '5f075a3005247dbdb8c6f2c4fa2ece8c4f916fb31500761806b41ef7b5721d6d  new.zip' | sha256sum -c -
+          unzip -o new.zip Sumire-Lab-Update.apk
+          for file in old.apk Sumire-Lab-Update.apk; do
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$file" > "$file.cert"
+            grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' "$file.cert"
+          done
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          cat > check.sh <<'EOF'
+          set -eu
+          pkg=com.kazumaproject.markdownhelperkeyboard.shimezii.lab
+          adb install --no-streaming old.apk
+          adb shell run-as "$pkg" mkdir -p shared_prefs
+          echo '<map><boolean name="core" value="true" /></map>' | adb shell "run-as $pkg sh -c 'cat >shared_prefs/lab01.xml'"
+          adb install -r --no-streaming Sumire-Lab-Update.apk
+          adb shell run-as "$pkg" cat shared_prefs/lab01.xml | grep core
+          adb shell dumpsys package "$pkg" | grep 'versionName=0.5.1-lab'
+          EOF
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash check.sh
