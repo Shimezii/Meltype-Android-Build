@@ -147,21 +147,33 @@ replace(q, '        binding.keySwitchDefault.isVisible = showSwitchKey',
         '        binding.keySwitchDefault.isVisible = false')
 
 # Reclaim excess navigation-bar bottom padding into key-row height without increasing total IME height.
-after(ime, '    private var systemBottomInset = 0', '''
+# Respect tappableElement().bottom so 3-button navigation bars never overlap the bottom key row.
+after(ime, '    private var systemBottomInset = 0', '''    private var labTappableBottomInset = 0
     private fun labEffectiveBottomPadding(): Int {
         val p = getSharedPreferences("lab01", 0)
         return lab.sumire.BottomInsetPolicy.effectivePaddingPx(
-            systemBottomInset, p.getInt("bottomGapDp", lab.sumire.BottomInsetPolicy.DEFAULT_GAP_DP),
+            systemBottomInset, labTappableBottomInset,
+            p.getInt("bottomGapDp", lab.sumire.BottomInsetPolicy.DEFAULT_GAP_DP),
             resources.displayMetrics.density, p.getBoolean("enabled", true) && p.getBoolean("compactBottom", true)
         )
     }
     private fun labReclaimedBottomPx(): Int {
         val p = getSharedPreferences("lab01", 0)
         return lab.sumire.BottomInsetPolicy.reclaimedHeightPx(
-            systemBottomInset, p.getInt("bottomGapDp", lab.sumire.BottomInsetPolicy.DEFAULT_GAP_DP),
+            systemBottomInset, labTappableBottomInset,
+            p.getInt("bottomGapDp", lab.sumire.BottomInsetPolicy.DEFAULT_GAP_DP),
             resources.displayMetrics.density, p.getBoolean("enabled", true) && p.getBoolean("compactBottom", true)
         )
     }''')
+replace(ime,
+    '''                        val updated = systemBottomInset != normalizedBottomInset
+                        systemBottomInset = normalizedBottomInset''',
+    '''                        val tappableBottom = if (supportsNavbarExtension) {
+                            windowInsets.getInsets(WindowInsetsCompat.Type.tappableElement()).bottom
+                        } else 0
+                        val updated = systemBottomInset != normalizedBottomInset || labTappableBottomInset != tappableBottom
+                        systemBottomInset = normalizedBottomInset
+                        labTappableBottomInset = tappableBottom''')
 replace(ime,
     '''        val heightPx = geometryHeight(activeGeometryView, geometry, baseHeightPx, candidateAreaHeight + dockedCandidateChromeHeight)
         val baseKeyboardHeight = heightPx + candidateAreaHeight
