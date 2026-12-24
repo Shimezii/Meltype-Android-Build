@@ -2,8 +2,20 @@
 
 以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
 
+## 0.15.0 の追加作業（2026-12-24）
+- 最新成功版：0.15.0-lab / versionCode 1112、コードコミット `c33eeb022d78e333e6bff37cc24b5b4466b441a2`。詳細レポート：[docs/REPORT-0.15.0.md](REPORT-0.15.0.md)。
+- [Actions 51652661691](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51652661691) の全ジョブ成功。[署名済みARM64 APK](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.15.0-1112/Sumire-Lab-0.15.0.apk)。実機は未確認。
+- `lab/RomajiShape.java` を導入し、辞書検索前にローマ字音節規則で `NON_ROMAJI`（`v0.14`, `F1.4`, `a@b`, `ssd`, `gmail` 等）と `ROMAJI`（`emaunnto`, `manakana` 等）を判定。`ReadingIndex` を cost 0（`suggestExact`）と cost 1〜3（`suggestWeak`）に分離し、`えまうんと` で `eマウント`/`Eマウント` > `amount`、`emaunnto` 非表示を実現。Lab設定「生打鍵のローマ字候補を表示」（`rawRomajiLiteral`）を追加。
+- `lab/MixedWords.java` に 1〜2 文字の一般漢字接尾辞（`F値`/`f値`, `B型`, `X線`, `Y軸`, `P値` 等、上流候補抽出＋一般接尾辞表）を追加し、誤爆抑止を維持。
+- クリップボード自動整理の実機反映漏れ（Room Flow との競合・再描画不足・未分類既存項目・デフォルトグループ見出し）を `ClipboardGroups.kt` / `clipboard_patch.py` / `apply.py` で修正。
+
+## 0.14.0 の追加作業（2026-12-24）
+- 0.14.0-lab / versionCode 1109、コードコミット `7bd0b1a`。
+- [Actions 51615638872](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51615638872) 全ジョブ成功。[署名済みARM64 APK](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.14.0-1109/Sumire-Lab-0.14.0.apk)。
+- QWERTY 日本語モードの Q〜P 長押し（半角 `1〜0`）・`。` 長押し（`.`）・`、` 長押し（`,`）、長押し時間設定（`longPressMs`、デフォルト 200ms）、半角数字直後の 1 タップ数字列（`NumberStrip`）、CMUdict 強勢保持・弱母音展開（73語ベンチマーク 52→60/73）、混在語一般化（`MixedWords`）、オフライン4グループ自動整理・重複昇格・保護（`ClipboardClassifier`）を実装。
+
 ## 0.13.0 の追加作業（2026-12-24）
-- 最新成功版：0.13.0-lab / versionCode 1103、コードコミット f7ab22fa3faf9fd7a87942fc7eec1c37d1df3db5。
+- 0.13.0-lab / versionCode 1103、コードコミット f7ab22fa3faf9fd7a87942fc7eec1c37d1df3db5。
 - [Actions 51474185571](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51474185571) の全ジョブ成功。[署名済みARM64 APK](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.13.0-1103/Sumire-Lab-0.13.0.apk)。実機は未確認。
 - CMUdict固定コミット 74790861f652b15e4ac49015a90074ad62a27690 から `lab/build_readings.py` で発音読み索引を生成。111,530英字綴り、441,845読みキー、548,454行。ライセンス同梱。 `ReadingIndex.java`、`Detector.kt` が端末上で検索。未確定かなの候補のみ、既存日本語先頭候補を維持。
 - 単体23例およびオフラインの実キー検証で通常欄・Bare Browser相当欄の Microsoft、Photoshop、streaming、Microsoftの を確認。既存の日英候補・削除・設定画面・学習なども合格。
