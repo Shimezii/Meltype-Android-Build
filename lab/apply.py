@@ -27,16 +27,17 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
+for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','ClipboardClassifier.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
+keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
 patch_clipboard(package/'ime_service/floating_clipboard/FloatingClipboardView.kt')
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.13.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.13.0').replace('@string/title_activity_main','Sumire Lab 0.13.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.14.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.14.0').replace('@string/title_activity_main','Sumire Lab 0.14.0'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -46,7 +47,195 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.13.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.14.0</string></resources>')
+
+# Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
+for obj, hw, fw in [
+    ('KeyQJP','1','１'),('KeyWJP','2','２'),('KeyEJP','3','３'),('KeyRJP','4','４'),('KeyTJP','5','５'),
+    ('KeyYJP','6','６'),('KeyUJP','7','７'),('KeyIJP','8','８'),('KeyOJP','9','９'),('KeyPJP','0','０'),
+]:
+    replace(keyinfo,
+        f"    object {obj} : QWERTYVariation() {{\n"
+        f"        override val tap: Char get() = '{obj[3].lower()}'\n"
+        f"        override val capChar: Char get() = '{obj[3]}'\n"
+        f"        override val variations: List<Char> get() = listOf('{fw}')\n"
+        f"        override val capVariations: List<Char> get() = listOf('{fw}')\n"
+        f"    }}",
+        f"    object {obj} : QWERTYVariation() {{\n"
+        f"        override val tap: Char get() = '{obj[3].lower()}'\n"
+        f"        override val capChar: Char get() = '{obj[3]}'\n"
+        f"        override val variations: List<Char> get() = listOf('{hw}', '{fw}')\n"
+        f"        override val capVariations: List<Char> get() = listOf('{hw}', '{fw}')\n"
+        f"    }}")
+replace(keyinfo,
+    "    object KeyDotJP : QWERTYVariation() {\n"
+    "        override val tap: Char get() = '。'\n"
+    "        override val capChar: Char? get() = null\n"
+    "        override val variations: List<Char>\n"
+    "            get() = listOf(\n"
+    "                '。',",
+    "    object KeyDotJP : QWERTYVariation() {\n"
+    "        override val tap: Char get() = '。'\n"
+    "        override val capChar: Char? get() = null\n"
+    "        override val variations: List<Char>\n"
+    "            get() = listOf(\n"
+    "                '.',\n"
+    "                '。',")
+replace(keyinfo,
+    "    object KeyCommaJP : QWERTYVariation() {\n"
+    "        override val tap: Char get() = '、'\n"
+    "        override val capChar: Char? get() = null\n"
+    "        override val variations: List<Char> get() = listOf('、', '©', '®', '™', '¶', '§', '∆')",
+    "    object KeyCommaJP : QWERTYVariation() {\n"
+    "        override val tap: Char get() = '、'\n"
+    "        override val capChar: Char? get() = null\n"
+    "        override val variations: List<Char> get() = listOf(',', '、', '©', '®', '™', '¶', '§', '∆')")
+
+# Faster, Lab-configurable QWERTY long-press timeout (default 200ms vs upstream 300ms).
+replace(q,'            delay(longPressTimeout)','''            val labPrefs = context.getSharedPreferences("lab01", 0)
+            val effectiveLongPress = if (labPrefs.getBoolean("enabled", true)) {
+                labPrefs.getInt("longPressMs", 200).coerceIn(120, 400).toLong()
+            } else longPressTimeout
+            delay(effectiveLongPress)''')
+
+# Keep half-width ASCII 0-9, '.', ',' when selected from QWERTY long-press variations in Japanese mode.
+replace(ime,'''                            if (currentInputModeForSession == InputMode.ModeJapanese) {
+                                if (inputForAppend.isNotEmpty()) {''','''                            if (currentInputModeForSession == InputMode.ModeJapanese) {
+                                if (variations == null && tap != null && lab.sumire.NumberStrip.isNumericVariationChar(tap) &&
+                                    getSharedPreferences("lab01", 0).getBoolean("enabled", true)) {
+                                    romajiConverter?.let { converter ->
+                                        val nextRaw = inputForAppend + tap
+                                        _inputString.update { convertScreenQwerty(converter, nextRaw) }
+                                    }
+                                } else if (inputForAppend.isNotEmpty()) {''')
+
+# Handle 1-tap number strip clicks by appending without replacing existing digits.
+replace(ime,'''        if (candidate.isZenzLiveLoadingSlot(insertString)) {
+            Timber.d("Zenz live loading slot click ignored: input=%s", insertString)
+            return
+        }''','''        if (candidate.isZenzLiveLoadingSlot(insertString)) {
+            Timber.d("Zenz live loading slot click ignored: input=%s", insertString)
+            return
+        }
+        if (candidate.sourceId == lab.sumire.NumberStrip.SOURCE_ID) {
+            val ch = candidate.commitText
+            if (ch.length == 1 && lab.sumire.NumberStrip.isNumericVariationChar(ch[0])) {
+                if (insertString.isNotEmpty()) _inputString.update { it + ch }
+                else currentInputConnection?.commitText(ch, 1)
+                return
+            }
+        }''')
+
+# Offline rule-based clipboard auto-organization, deduplication (promote to top), and protected expiration.
+replace(ime,'''                        // 2. DBに保存されている最新のメタデータを取得
+                        val lastSavedItem = clipboardHistoryRepository.getLatestItem()
+
+                        // 3. 重複チェック
+                        // 最新の実データを取得して比較 (テキストのみ。画像はパス比較などで代用検討)
+                        val isDuplicate = if (lastSavedItem == null) {
+                            false
+                        } else {
+                            when {
+                                newItem is ClipboardItem.Text && lastSavedItem.itemType == ItemType.TEXT -> {
+                                    // DBのpreviewではなくファイルの実体と、現在のクリップボードを比較
+                                    val lastFullText = clipboardHistoryRepository.getFullText(lastSavedItem)
+                                    newItem.text == lastFullText
+                                }
+
+                                else -> false // 画像の厳密な比較はコストが高いため、一旦 false
+                            }
+                        }
+
+                        // 4. 重複していなければ保存
+                        if (!isDuplicate) {
+                            if (isClipboardHistoryFeatureEnabled) {
+                                Timber.d("Saving new clipboard item to file and DB.")
+                                // ここで Repository の新メソッドを呼ぶ (ファイル保存 + DB挿入)
+                                clipboardHistoryRepository.insertFromClipboard(newItem)
+                                cleanupExpiredClipboardItemsIfNeededNow()
+                            }
+                        }''','''                        val labGroups = lab.sumire.ClipboardGroups(this@IMEService)
+                        val autoOrg = labGroups.isAutoOrganizeEnabled()
+                        var promotedDuplicate = false
+                        if (autoOrg && newItem is ClipboardItem.Text) {
+                            val snapshotItems = clipboardHistoryRepository.getHistorySnapshot()
+                            val existing = snapshotItems.firstOrNull { cand ->
+                                cand.itemType == ItemType.TEXT &&
+                                    clipboardHistoryRepository.getFullText(cand) == newItem.text
+                            }
+                            if (existing != null) {
+                                clipboardHistoryRepository.update(existing.copy(timestamp = System.currentTimeMillis()))
+                                promotedDuplicate = true
+                            }
+                        }
+                        val lastSavedItem = if (promotedDuplicate) null else clipboardHistoryRepository.getLatestItem()
+                        val isDuplicate = promotedDuplicate || if (lastSavedItem == null) {
+                            false
+                        } else {
+                            when {
+                                newItem is ClipboardItem.Text && lastSavedItem.itemType == ItemType.TEXT -> {
+                                    val lastFullText = clipboardHistoryRepository.getFullText(lastSavedItem)
+                                    newItem.text == lastFullText
+                                }
+                                else -> false
+                            }
+                        }
+                        if (!isDuplicate && isClipboardHistoryFeatureEnabled) {
+                            Timber.d("Saving new clipboard item to file and DB.")
+                            clipboardHistoryRepository.insertFromClipboard(newItem)
+                            if (autoOrg) {
+                                val saved = clipboardHistoryRepository.getLatestItem()
+                                if (saved != null) {
+                                    val slot = lab.sumire.ClipboardClassifier.classify(
+                                        if (newItem is ClipboardItem.Text) newItem.text else null,
+                                        newItem is ClipboardItem.Image,
+                                        isSensitive
+                                    )
+                                    labGroups.autoAssign(saved.id, slot, saved.isPinned, isSensitive)
+                                }
+                            }
+                            cleanupExpiredClipboardItemsIfNeededNow()
+                        }''')
+replace(ime,'''    private suspend fun cleanupExpiredClipboardItemsIfNeededNow() {
+        if (!isClipboardUnpinnedAutoDeleteEnabled()) return
+        clipboardHistoryRepository.deleteExpiredUnpinnedItems(clipboardUnpinnedRetentionHours())
+    }
+
+    private fun filterClipboardHistoryListByRetention(
+        historyList: List<ClipboardHistoryItem>
+    ): List<ClipboardHistoryItem> {
+        if (!isClipboardUnpinnedAutoDeleteEnabled()) return historyList
+        val threshold = System.currentTimeMillis() -
+                clipboardUnpinnedRetentionHours() * 60L * 60L * 1000L
+        return historyList.filter { item ->
+            item.isPinned || item.timestamp >= threshold
+        }
+    }''','''    private suspend fun cleanupExpiredClipboardItemsIfNeededNow() {
+        if (!isClipboardUnpinnedAutoDeleteEnabled()) return
+        val groups = lab.sumire.ClipboardGroups(this@IMEService)
+        val threshold = System.currentTimeMillis() -
+                clipboardUnpinnedRetentionHours() * 60L * 60L * 1000L
+        val expired = clipboardHistoryRepository.getHistorySnapshot().filter { item ->
+            item.timestamp < threshold && lab.sumire.ClipboardClassifier.canAutoDelete(item.isPinned, groups.isManual(item.id))
+        }
+        expired.forEach { item ->
+            clipboardHistoryRepository.deleteById(item.id)
+            groups.remove(item.id)
+        }
+    }
+
+    private fun filterClipboardHistoryListByRetention(
+        historyList: List<ClipboardHistoryItem>
+    ): List<ClipboardHistoryItem> {
+        if (!isClipboardUnpinnedAutoDeleteEnabled()) return historyList
+        val groups = lab.sumire.ClipboardGroups(this@IMEService)
+        val threshold = System.currentTimeMillis() -
+                clipboardUnpinnedRetentionHours() * 60L * 60L * 1000L
+        return historyList.filter { item ->
+            !lab.sumire.ClipboardClassifier.canAutoDelete(item.isPinned, groups.isManual(item.id)) || item.timestamp >= threshold
+        }
+    }''')
+after(ime,'            clipboardHistoryRepository.deleteById(id)','            lab.sumire.ClipboardGroups(this@IMEService).remove(id)')
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -99,6 +288,7 @@ after(ime,'private var romajiConverter: RomajiKanaConverter? = null','''
                 stringInTail.get().isNotEmpty() || isBunsetsuCursorMoveSessionActive() ||
                 (qwertyMode.value != TenKeyQWERTYMode.TenKeyQWERTYRomaji &&
                  qwertyMode.value != TenKeyQWERTYMode.TenKeyQWERTY)) original
+            else if (labSession.showNumberStrip(input)) labSession.numberStripCandidates(input, original)
             else if(!labSafe())labSession.enrichStateless(input,original)
             else {
                 labSession.setLearningAllowed(isLearningWriteEnabled())
@@ -266,11 +456,13 @@ if abi == 'x86_64':
     after(ime,'        currentCandidateStripContent = content','''
         val fixtureInput=inputString.value
         if(currentCandidateStripInput==fixtureInput){
-            for(word in listOf("outlook","netflix","manakana","Microsoft","Photoshop","streaming","Microsoftの")){
+            for(word in listOf("outlook","netflix","manakana","Microsoft","Photoshop","streaming","Microsoftの","message","storage","monitor","license","eマウント","Cドライブ","Tシャツ")){
                 val a=content is CandidateStripContent.Candidates && content.candidates.any { it.string.equals(word,ignoreCase=true) }
                 val b=fullContent is CandidateStripContent.Candidates && fullContent.candidates.any { it.string.equals(word,ignoreCase=true) }
                 if(a && b) android.util.Log.i("LabTestKey",word+"-both-lists")
             }
+            val hasStrip=content is CandidateStripContent.Candidates && content.candidates.any { it.sourceId==lab.sumire.NumberStrip.SOURCE_ID }
+            if(hasStrip) android.util.Log.i("LabTestKey","numstrip-active "+fixtureInput)
         }
         if(currentCandidateStripInput==fixtureInput && lab.sumire.Words.dictionaryRaw(fixtureInput)=="gmail"){
             val normalHas=content is CandidateStripContent.Candidates &&

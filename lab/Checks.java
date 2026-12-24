@@ -171,6 +171,66 @@ public class Checks {
         assert mini.suggest("まいくろそふと123").isEmpty();
         assert mini.suggest("あい").isEmpty();
         assert mini.suggest("パスワード!").isEmpty();
+        // NumberStrip: 1-tap bar only after ASCII digits (or digit + '.'/','), never double-tap replacing.
+        assert NumberStrip.ITEMS.size()==12 && NumberStrip.ITEMS.get(0).equals("1") && NumberStrip.ITEMS.get(10).equals(".") && NumberStrip.ITEMS.get(11).equals(",");
+        assert NumberStrip.shouldShow("1") && NumberStrip.shouldShow("00") && NumberStrip.shouldShow("100");
+        assert NumberStrip.shouldShow("12.") && NumberStrip.shouldShow("1,") && NumberStrip.shouldShow("あ5");
+        assert !NumberStrip.shouldShow("") && !NumberStrip.shouldShow("くわ") && !NumberStrip.shouldShow("１");
+        assert !NumberStrip.shouldShow("35みり") && !NumberStrip.shouldShow("100。") && !NumberStrip.shouldShow("12..");
+        assert NumberStrip.isNumericVariationChar('0') && NumberStrip.isNumericVariationChar('9') && NumberStrip.isNumericVariationChar('.') && NumberStrip.isNumericVariationChar(',');
+        assert !NumberStrip.isNumericVariationChar('a') && !NumberStrip.isNumericVariationChar('。') && !NumberStrip.isNumericVariationChar(null);
+
+        // ClipboardClassifier: offline 4-group priority rules, deduplication, protection, and sensitive exclusion.
+        assert ClipboardClassifier.classify("https://github.com/Shimezii/Meltype-Android-Build",false,false)==ClipboardClassifier.SLOT_LINK_CONTACT;
+        assert ClipboardClassifier.classify("user.name+tag@example.com",false,false)==ClipboardClassifier.SLOT_LINK_CONTACT;
+        assert ClipboardClassifier.classify("090-1234-5678",false,false)==ClipboardClassifier.SLOT_LINK_CONTACT;
+        assert ClipboardClassifier.classify("0312345678",false,false)==ClipboardClassifier.SLOT_LINK_CONTACT;
+        assert ClipboardClassifier.classify("123456",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("4829",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("123-456",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("/sdcard/Download/Sumire-Lab.apk",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("adb install -r candidate.apk",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("ILCE-7M4",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("SEL2470GM2",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("550e8400-e29b-41d4-a716-446655440000",false,false)==ClipboardClassifier.SLOT_CODE_NUM;
+        assert ClipboardClassifier.classify("明日の会議は10時から開始します。",false,false)==ClipboardClassifier.SLOT_TEXT_MEMO;
+        assert ClipboardClassifier.classify("Offline clipboard classification works locally.",false,false)==ClipboardClassifier.SLOT_TEXT_MEMO;
+        assert ClipboardClassifier.classify(null,true,false)==ClipboardClassifier.SLOT_OTHER;
+        assert ClipboardClassifier.classify("!!!",false,false)==ClipboardClassifier.SLOT_OTHER;
+        assert ClipboardClassifier.classify("ok",false,false)==ClipboardClassifier.SLOT_OTHER;
+        assert ClipboardClassifier.classify("",false,false)==ClipboardClassifier.SLOT_OTHER;
+        assert ClipboardClassifier.classify("https://example.com",false,true)==-1;
+        assert ClipboardClassifier.classify("123456",false,true)==-1;
+        assert ClipboardClassifier.classify(null,true,true)==-1;
+        assert ClipboardClassifier.shouldAutoAssign(true,false,false,false);
+        assert !ClipboardClassifier.shouldAutoAssign(false,false,false,false);
+        assert !ClipboardClassifier.shouldAutoAssign(true,true,false,false);
+        assert !ClipboardClassifier.shouldAutoAssign(true,false,true,false);
+        assert !ClipboardClassifier.shouldAutoAssign(true,false,false,true);
+        assert ClipboardClassifier.canAutoDelete(false,false);
+        assert !ClipboardClassifier.canAutoDelete(true,false);
+        assert !ClipboardClassifier.canAutoDelete(false,true);
+        assert !ClipboardClassifier.canAutoDelete(true,true);
+        assert ClipboardClassifier.findDuplicateIndex(java.util.List.of("first","second","third"),"second")==1;
+        assert ClipboardClassifier.findDuplicateIndex(java.util.List.of("first","second"),"missing")==-1;
+
+        // MixedWords: general Latin-prefix + Japanese/katakana without individual compound dictionary.
+        java.util.Set<String> miniLoan = java.util.Set.of("まうんと","どらいぶ","しゃつ","すぽーつ","あめりか");
+        assert MixedWords.suggest("えまうんと","emaunto",java.util.List.of("えまうんと"),miniLoan::contains).containsAll(java.util.List.of("eマウント","Eマウント"));
+        assert MixedWords.suggest("いーまうんと","i-maunto",java.util.List.of("イーマウント"),miniLoan::contains).contains("eマウント");
+        assert MixedWords.suggest("しーどらいぶ","si-doraibu",java.util.List.of("シードライブ"),miniLoan::contains).contains("Cドライブ");
+        assert MixedWords.suggest("ｃどらいぶ","cdoraibu",java.util.List.of("ｃどらいぶ"),miniLoan::contains).contains("Cドライブ");
+        assert MixedWords.suggest("てぃーしゃつ","thi-shatsu",java.util.List.of("ティーシャツ"),miniLoan::contains).contains("Tシャツ");
+        assert MixedWords.suggest("ｔしゃつ","tshatsu",java.util.List.of("ｔしゃつ"),miniLoan::contains).contains("Tシャツ");
+        assert MixedWords.suggest("いーすぽーつ","i-supo-tsu",java.util.List.of("イースポーツ"),miniLoan::contains).contains("eスポーツ");
+        // False-positive guards on ordinary Japanese words.
+        assert MixedWords.suggest("えいが","eiga",java.util.List.of("映画"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("えいがかん","eigakan",java.util.List.of("映画館"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("えきまえ","ekimae",java.util.List.of("駅前"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("えんぴつ","enpitsu",java.util.List.of("鉛筆"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("あめりか","amerika",java.util.List.of("アメリカ"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("あい","ai",java.util.List.of("愛"),miniLoan::contains).isEmpty();
+
         if(args.length>0){
             ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
             assert indexFull.size()>100000;
@@ -181,15 +241,25 @@ public class Checks {
                 "いんたーねっと internet","そふとうぇあ software","ばってりー battery",
                 "あだぷたー adapter","げーみんぐ gaming","すぴーかー speaker","ぶるーとぅーす Bluetooth",
                 "いんたーふぇーす interface","へっどふぉん headphone","あっぷる apple","くらうど cloud",
-                "かめら camera","れんず lens","まいくろそふとの Microsoftの"
+                "かめら camera","れんず lens","まいくろそふとの Microsoftの",
+                "めっせーじ message","すとれーじ storage","もにたー monitor","らいせんす license",
+                "かーそる cursor","めもりー memory","ぱっけーじ package","しすてむ system",
+                "うぃじぇっと widget","かーねる kernel","そけっと socket","てんそる tensor",
+                "すいっち switch","れぽーと report","れこーど record","らいせんすの licenseの"
             };
             long start=System.nanoTime();
             for(String trial:trials){
                 String[] parts=trial.split(" ");
                 assert indexFull.suggest(parts[0]).stream().anyMatch(w->w.equalsIgnoreCase(parts[1])) : trial+" "+indexFull.suggest(parts[0]);
             }
+            // Verify MixedWords against the real phonetic index.
+            assert MixedWords.suggest("えまうんと","emaunto",java.util.List.of("えまうんと"),s->!indexFull.suggest(s).isEmpty()).contains("eマウント");
+            assert MixedWords.suggest("しーどらいぶ","si-doraibu",java.util.List.of("シードライブ"),s->!indexFull.suggest(s).isEmpty()).contains("Cドライブ");
+            assert MixedWords.suggest("てぃーしゃつ","thi-shatsu",java.util.List.of("ティーシャツ"),s->!indexFull.suggest(s).isEmpty()).contains("Tシャツ");
+            assert MixedWords.suggest("えいが","eiga",java.util.List.of("映画"),s->!indexFull.suggest(s).isEmpty()).isEmpty();
+            assert MixedWords.suggest("えきまえ","ekimae",java.util.List.of("駅前"),s->!indexFull.suggest(s).isEmpty()).isEmpty();
             System.out.println("PASS phonetic dictionary: "+trials.length+" examples, "+indexFull.size()+" rows, "+(System.nanoTime()-start)/1000000.0+" ms total");
         }
-        System.out.println("Live, suggestion, and local prediction checks passed");
+        System.out.println("Live, suggestion, number strip, mixed word, clipboard, and local prediction checks passed");
     }
 }

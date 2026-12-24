@@ -24,14 +24,14 @@ public final class ReadingIndex {
     private void find(String key,String suffix,LinkedHashSet<String> result,int limit){
         if(key.length()<3 || key.length()>24)return;
         String prefix=key+"\t";
-        for(int i=lower(prefix), seen=0;i<rows.length && seen<12 && result.size()<limit;i++,seen++){
+        for(int i=lower(prefix), seen=0;i<rows.length && seen<16 && result.size()<limit;i++,seen++){
             String row=rows[i];
             if(!row.startsWith(prefix))break;
             int end=row.indexOf('\t',prefix.length());
             if(end<0)continue;
             String word=row.substring(prefix.length(),end);
             if(!word.matches("[a-z]{3,24}"))continue;
-            if(!suffix.isEmpty() && (!row.substring(end+1).matches("[01]") || word.length()<4)) continue;
+            if(!suffix.isEmpty() && (!row.substring(end+1).matches("[012]") || word.length()<4)) continue;
             result.add(Words.canonical(word)+suffix);
         }
     }

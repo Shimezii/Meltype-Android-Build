@@ -25,29 +25,41 @@ def apply(file):
             }
         }''','''        allItems = items
         val visible = items.filter { it !== ClipboardItem.Empty }
+        val autoOrg = groups.isAutoOrganizeEnabled()
         val rows = buildList {
             val pinned = visible.filter { it.pinned() }
             val unpinned = visible.filterNot { it.pinned() }
+            val groupedIds = HashSet<Long>()
             for(slot in 0 until lab.sumire.ClipboardGroups.COUNT){
-                val members=pinned.filter { groups.group(it.id())==slot }
+                val members = if (autoOrg) {
+                    pinned.filter { groups.group(it.id()) == slot } +
+                        unpinned.filter { groups.group(it.id()) == slot }
+                } else {
+                    pinned.filter { groups.group(it.id()) == slot && groups.isManual(it.id()) }
+                }
                 if(members.isNotEmpty()){
+                    members.forEach { groupedIds.add(it.id()) }
                     add(Row.Header("group.$slot",groups.name(slot)))
                     addAll(members.map{Row.Content(it)})
                 }
             }
-            val unclassified=pinned.filter{groups.group(it.id())<0}
-            if (unclassified.isNotEmpty()) {
+            val unclassifiedPinned=pinned.filter{it.id() !in groupedIds}
+            if (unclassifiedPinned.isNotEmpty()) {
                 add(Row.Header("pinned",context.getString(com.kazumaproject.symbol_keyboard.R.string.symbol_clipboard_section_pinned)))
-                addAll(unclassified.map { Row.Content(it) })
+                addAll(unclassifiedPinned.map { Row.Content(it) })
             }
-            if (unpinned.isNotEmpty()) {
+            val unclassifiedHistory=unpinned.filter{it.id() !in groupedIds}
+            if (unclassifiedHistory.isNotEmpty()) {
                 add(Row.Header("history",context.getString(com.kazumaproject.symbol_keyboard.R.string.symbol_clipboard_section_unpinned)))
-                addAll(unpinned.map { Row.Content(it) })
+                addAll(unclassifiedHistory.map { Row.Content(it) })
             }
         }''')
     replace('''        if (!busy && !editing) onAction(item, action)''','''        if (!busy && !editing) {
-            if(action==ClipboardItemAction.UNPIN || action==ClipboardItemAction.DELETE){
-                groups.assign(item.id(),-1)
+            if(action==ClipboardItemAction.DELETE){
+                groups.remove(item.id())
+                updateItems(allItems)
+            } else if(action==ClipboardItemAction.UNPIN){
+                if(!groups.isAutoOrganizeEnabled()) groups.assign(item.id(),-1)
                 updateItems(allItems)
             }
             onAction(item, action)

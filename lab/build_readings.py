@@ -9,7 +9,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-# Each pair is (kana base vowel, penalty). Long marks and sokuon are folded at lookup.
+# Base vowel options for stressed (1/2) vowels: (kana base vowel, penalty).
+# Long marks and sokuon are folded at lookup.
 VOWELS = {
     "AA": (("a",0),("o",1)), "AE": (("a",0),("ya",1),("e",2)),
     "AH": (("a",0),("o",1),("u",2)), "AO": (("o",0),("a",2)),
@@ -17,6 +18,13 @@ VOWELS = {
     "ER": (("a",0),("e",1),("u",2)), "EY": (("e",0),),
     "IH": (("i",0),), "IY": (("i",0),), "OW": (("o",0),),
     "OY": (("o",0),), "UH": (("u",0),), "UW": (("u",0),),
+}
+# Expanded options ONLY for unstressed (stress == "0") weak vowels to capture
+# conventional Japanese loanword readings (e.g. message, storage, monitor, license).
+WEAK_VOWELS = {
+    "AH": (("a",0),("e",1),("o",1),("i",1),("u",2)),
+    "IH": (("i",0),("e",1)),
+    "ER": (("a",0),("e",1),("u",2)),
 }
 TAIL = {"AW":"う","AY":"い","OY":"い","EY":"","OW":""}
 ROWS = {
@@ -37,13 +45,29 @@ CODA = dict(zip(
     "ぶ ち ど ず ふ ぐ ふ じ く る む ん んぐ ぷ る す しゅ と す ぶ う い ず じゅ".split()
 ))
 PALATAL = {"K":"き","G":"ぎ","S":"し","Z":"じ","T":"ち","D":"ぢ","N":"に","HH":"ひ","B":"び","P":"ぴ","M":"み","R":"り","L":"り","F":"ふ","V":"び"}
-MAX_VARIANTS = 8
+MAX_VARIANTS = 14
+MAX_ROWS_PER_READING = 16
+
+E_SUFFIXES = ("age", "ence", "ense", "ent", "ment", "ness", "less", "el", "et", "em", "en")
 
 def fold(kana):
     return kana.replace("ー","").replace("っ","").replace("ゔ","ぶ")
 
-def syllable(cons, vowel):
-    for base, cost in VOWELS[vowel]:
+def split_phone(raw):
+    if raw and raw[-1] in "012":
+        return raw[:-1], raw[-1]
+    return raw, ""
+
+def vowel_options(vowel, stress, prefer_e=False, prefer_o=False):
+    opts = dict(WEAK_VOWELS.get(vowel, VOWELS[vowel]) if stress == "0" else VOWELS[vowel])
+    if prefer_e:
+        opts["e"] = 0
+    if prefer_o:
+        opts["o"] = 0
+    return sorted(opts.items(), key=lambda x: (x[1], x[0]))
+
+def syllable(cons, vowel, stress="", prefer_e=False, prefer_o=False):
+    for base, cost in vowel_options(vowel, stress, prefer_e=prefer_e, prefer_o=prefer_o):
         if base=="ya":
             if cons in PALATAL:
                 yield PALATAL[cons]+"ゃ"+TAIL.get(vowel,""),cost
@@ -68,29 +92,69 @@ def syllable(cons, vowel):
             yield "ち",cost+1
         if cons=="D" and base=="i":
             yield "じ",cost+1
+        if cons=="W" and base=="i":
+            yield "い",cost+1
 
-def pronunciations(phonemes):
-    phones=[re.sub(r"[012]$","",p) for p in phonemes]
-    # Rhotic schwa followed by a vowel: camera -> ka-me-ra, etc.
-    phones=[q for i,p in enumerate(phones) for q in (["EH","R"] if p=="ER" and i+1<len(phones) and phones[i+1] in VOWELS else [p])]
+def pronunciations(phonemes, word=""):
+    parsed = [split_phone(p) for p in phonemes]
+    # Expand rhotic schwa followed by a vowel: camera -> ka-me-ra, memory -> me-mo-ri.
+    expanded = []
+    for i, (p, st) in enumerate(parsed):
+        if p == "ER" and i + 1 < len(parsed) and parsed[i + 1][0] in VOWELS:
+            expanded.append(("ER_V", st or "0"))
+            expanded.append(("R", ""))
+        else:
+            expanded.append((p, st))
+
+    n = len(expanded)
+    has_e_suffix = bool(word) and word.endswith(E_SUFFIXES)
+    has_or_suffix = bool(word) and word.endswith("or")
+    has_re_prefix = bool(word) and word.startswith("re")
+    has_o_not_a = bool(word) and ("o" in word[:4]) and ("a" not in word[:4])
+
+    def is_vowel(tok):
+        return tok in VOWELS or tok == "ER_V"
+
+    def syl(cons, tok, st, pos_end):
+        if tok == "ER_V":
+            o_cost = 0 if ("or" in word or "our" in word) else 1
+            e_cost = 0 if ("er" in word or "ar" in word or o_cost == 1) else 1
+            for base, cost in (("e", e_cost), ("o", o_cost)):
+                if cons in ROWS:
+                    yield ROWS[cons][base], cost
+            return
+        near_end = pos_end >= n - 2
+        prefer_e = (
+            (st == "0" and has_e_suffix and near_end and tok in ("AH", "IH"))
+            or (st == "0" and has_re_prefix and pos_end <= 2 and tok in ("IY", "AH", "IH"))
+        )
+        prefer_o = (tok == "AA" and pos_end <= 3 and has_o_not_a)
+        yield from syllable(cons, tok, st, prefer_e=prefer_e, prefer_o=prefer_o)
+        # Word-final -or (cursor, tensor, vector) can read as -oru in Japanese.
+        if has_or_suffix and pos_end == n and tok == "ER" and cons in ROWS:
+            yield ROWS[cons]["o"] + "る", 0
+
     best={0:{"":0}}
     def add(pos, prefix, cost):
         bucket=best.setdefault(pos,{})
         if cost<bucket.get(prefix,999):
             bucket[prefix]=cost
-    for i in range(len(phones)):
+
+    for i in range(n):
         variants=sorted(best.get(i,{}).items(), key=lambda x:(x[1],x[0]))[:MAX_VARIANTS]
-        p=phones[i]
-        nextp=phones[i+1] if i+1<len(phones) else ""
-        next2=phones[i+2] if i+2<len(phones) else ""
+        if not variants:
+            continue
+        p, st = expanded[i]
+        nextp, nextst = expanded[i+1] if i+1<n else ("", "")
+        next2, next2st = expanded[i+2] if i+2<n else ("", "")
         options=[]
-        if p in VOWELS:
-            options.extend((i+1,k,c) for k,c in syllable("",p))
+        if is_vowel(p):
+            options.extend((i+1,k,c) for k,c in syl("", p, st, i+1))
         elif p in CODA:
-            if p in PALATAL and nextp=="Y" and next2 in VOWELS:
-                options.extend((i+3,k,c) for k,c in syllable(p+"+Y",next2))
-            if nextp in VOWELS:
-                options.extend((i+2,k,c) for k,c in syllable(p,nextp))
+            if p in PALATAL and nextp=="Y" and is_vowel(next2):
+                options.extend((i+3,k,c) for k,c in syl(p+"+Y", next2, next2st, i+3))
+            if is_vowel(nextp):
+                options.extend((i+2,k,c) for k,c in syl(p, nextp, nextst, i+2))
                 if nextp=="AH" and next2 in ("M","N") and p in ROWS:
                     options.append((i+2,ROWS[p]["o"],0))
                 # R/L after unstressed schwa: apple -> appuru; support syllabic consonants.
@@ -103,14 +167,14 @@ def pronunciations(phonemes):
                         options=[(i+1,"ん",0),(i+1,"む",1)]
                     else:
                         options.append((i+1,"ん",1))
-                if p=="R" and i>0 and phones[i-1] in VOWELS:
+                if p=="R" and i>0 and is_vowel(expanded[i-1][0]):
                     options.append((i+1,"",0))
-                    if phones[i-1] in ("EH","IH","IY"):
+                    if expanded[i-1][0] in ("EH","IH","IY"):
                         options.append((i+1,"あ",1))
         for prefix,cost in variants:
             for pos,k,c in options:
                 add(pos,prefix+k,cost+c)
-    return sorted(best.get(len(phones),{}).items(),key=lambda x:(x[1],x[0]))[:MAX_VARIANTS]
+    return sorted(best.get(n,{}).items(),key=lambda x:(x[1],x[0]))[:MAX_VARIANTS]
 
 def build(src, dst):
     pairs=defaultdict(dict)
@@ -121,7 +185,7 @@ def build(src, dst):
         word,*phones=line.split()
         word=re.sub(r"\(\d+\)$","",word)
         if not re.fullmatch("[a-z]{3,24}",word): continue
-        for reading,cost in pronunciations(phones):
+        for reading,cost in pronunciations(phones, word):
             key=fold(reading)
             if not 3<=len(key)<=24: continue
             if cost>3: continue
@@ -131,7 +195,7 @@ def build(src, dst):
     count=0
     with Path(dst).open("w",encoding="utf-8",newline="\n") as out:
         for key, matches in sorted(pairs.items()):
-            for word,cost in sorted(matches.items(),key=lambda x:(x[1],len(x[0]),x[0]))[:12]:
+            for word,cost in sorted(matches.items(),key=lambda x:(x[1],len(x[0]),x[0]))[:MAX_ROWS_PER_READING]:
                 print(key,word,cost,sep="\t",file=out)
                 count+=1
     print(f"Pronunciation index: {len(words)} English spellings, {len(pairs)} readings, {count} rows")

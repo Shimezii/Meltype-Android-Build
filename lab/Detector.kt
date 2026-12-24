@@ -14,6 +14,7 @@ object Detector {
     fun state()=status
     fun readingState()=readingStatus
     fun readings(input:String)=readingIndex.suggest(input)
+    fun hasReading(input:String)=readingIndex.suggest(input).isNotEmpty()
     @Synchronized fun start(context: Context) {
         if(status!=0)return
         val app=context.applicationContext

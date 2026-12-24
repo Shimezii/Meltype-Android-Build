@@ -203,6 +203,14 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return try { enrichInternal(input,base) }
         finally { LabMetrics.record(android.os.SystemClock.elapsedRealtimeNanos()-begin) }
     }
+    fun showNumberStrip(input:String)=statelessAllowed && prefs.getBoolean("enabled",true) &&
+        prefs.getBoolean("numStrip",true) && NumberStrip.shouldShow(input)
+    fun numberStripCandidates(input:String, base:List<Candidate>):List<Candidate>{
+        val strip=NumberStrip.ITEMS.map { digit ->
+            Candidate(string=digit,type=9,length=input.length.toUByte(),score=4000,yomi=input,sourceId=NumberStrip.SOURCE_ID)
+        }
+        return strip+base.take(3)
+    }
     private fun enrichInternal(input:String, base:List<Candidate>):List<Candidate> {
         val traced=trace.takeIf { it.first==input }?.second.orEmpty()
         val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
@@ -214,9 +222,10 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         }else emptyList()
         val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val sound=if(prefs.getBoolean("dict",true))Detector.readings(input) else emptyList()
+        val mixed=if(prefs.getBoolean("dict",true))MixedWords.suggest(input,raw,base.take(8).map { it.string }) { Detector.hasReading(it) } else emptyList()
         val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
         val standard=if(base.isEmpty())emptyList() else (listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+sound+literal+englishMore.take(3)).filter { it!=input }.distinct().take(15)
+            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+sound+mixed+literal+englishMore.take(3)).filter { it!=input }.distinct().take(15)
         val add=(personal.take(3)+standard).filter { it!=input }.distinct().take(18)
         return reorder(input,addCandidates(input,base,add))
     }
@@ -228,11 +237,12 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
         val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val sound=if(prefs.getBoolean("dict",true))Detector.readings(input) else emptyList()
+        val mixed=if(prefs.getBoolean("dict",true))MixedWords.suggest(input,raw,base.take(8).map { it.string }) { Detector.hasReading(it) } else emptyList()
         val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val predicted=if(raw.length>=4) Detector.predict(raw,
             prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
         val add=(Words.suggest(input,raw,"",prefs.getBoolean("dict",true),
-            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+sound+literal+predicted.take(3)).distinct().take(13)
+            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+sound+mixed+literal+predicted.take(3)).distinct().take(13)
         return addCandidates(input,base,add)
     }
     private fun addCandidates(input:String,base:List<Candidate>,add:List<String>):List<Candidate>{

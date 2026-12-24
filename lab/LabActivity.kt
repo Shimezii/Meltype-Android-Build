@@ -196,12 +196,12 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.13.0",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.14.0",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
-        card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
+        card("変換・入力補助","英語候補、誤入力補正、数字長押し・候補色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}
         card("短縮入力","メールアドレス、定型文、読みの登録"){go("dictionary")}
-        card("クリップボード","ピン留め・グループ名"){go("clipboard")}
+        card("クリップボード","自動整理・ピン留め・グループ名"){go("clipboard")}
         card("キー配列・外観","サイズ、スミレ本体の配列・テーマ"){go("layout")}
         card("入力統計","打鍵数、全キーの使用頻度、処理速度"){go("statistics")}
         section("その他")
@@ -258,6 +258,10 @@ class LabActivity: Activity() {
         toggle("typo","登録語のタイプミス補正",true)
         toggle("englishPredict","英単語の入力途中から補完",true)
         toggle("englishTypos","英単語辞書で打ち間違い候補を出す",true)
+        section("数字・記号入力")
+        slider("longPressMs","QWERTY長押し時間（ms）",120,400,200)
+        toggle("numStrip","数字入力後に1タップ数字列を表示",true)
+        hint("Q〜P長押しで1〜0、。長押しで.、、長押しで,を入力します。半角数字の直後だけ候補バーに1〜0・.・,を一時表示します。")
         val status=label("Meltype の状態を確認中")
         if(prefs.getBoolean("enabled",true)&&(prefs.getBoolean("mel",true)||prefs.getBoolean("dict",true))) Detector.start(this)
         fun updateStatus(attempt:Int) {
@@ -292,6 +296,8 @@ class LabActivity: Activity() {
     }
     private fun clipboardPage(){
         val groups=ClipboardGroups(this)
+        toggle("clipAutoOrganize","クリップボードを自動整理",true)
+        hint("新規コピーを端末内で4グループ（リンク・連絡先／コード・数字・型番／文章・メモ／その他）へ自動分類し、重複コピーは先頭へ移動します。手動分類・ピン留め・機密項目は保護されます。")
         hint("フローティングクリップボードの項目を長押しし、グループへ分類します。分類した項目はピン留めされます。")
         hint("クリップボードの履歴・画像・貼り付けはスミレ本体の機能をそのまま使います。")
         section("グループ名")

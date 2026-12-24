@@ -243,6 +243,35 @@ if len(sys.argv)>1:
             assert expected+'-both-lists' in events(), (name,spelling,expected,field().get('text'),events()[-1300:])
             print('PASS '+name+' phonetic '+expected,flush=True)
 
+    # Expanded phonetic readings (message, storage, monitor, license) and general mixed words (eマウント, Cドライブ).
+    for spelling,expected in (('messeji','message'),('sutoreji','storage'),('monita','monitor'),('raisensu','license'),('emaunto','eマウント'),('cdoraibu','Cドライブ')):
+        adb('logcat','-c')
+        fresh()
+        type_word(spelling)
+        for _ in range(24):
+            if expected+'-both-lists' in events(): break
+            time.sleep(.5)
+        assert expected+'-both-lists' in events(), (spelling,expected,field().get('text'),events()[-1300:])
+        print('PASS expanded/mixed '+expected,flush=True)
+
+    # QWERTY long-press digits & decimal point (no double-tap replacement on 100) + transient 1-tap number bar.
+    def long_press_xy(xy, ms=380):
+        shell('input','swipe',xy[0],xy[1],xy[0],xy[1],str(ms))
+        time.sleep(.6)
+    adb('logcat','-c')
+    fresh()
+    kuten_hits=re.findall(r'physical QWERTYKeyKuten (\d+) (\d+)',events())
+    long_press_xy(keys['q'])
+    long_press_xy(keys['p'])
+    long_press_xy(keys['p'])
+    expect('100')
+    assert 'numstrip-active 100' in events(), events()[-1200:]
+    if kuten_hits:
+        long_press_xy(kuten_hits[-1])
+        long_press_xy(keys['t'])
+        expect('100.5')
+    print('PASS QWERTY long-press 100 / 100.5 and 1-tap number bar',flush=True)
+
     fresh()
     type_word('miri')
     expect('みり')
