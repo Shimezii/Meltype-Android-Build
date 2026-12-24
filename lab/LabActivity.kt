@@ -196,7 +196,7 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.15.0",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.16.0",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、数字長押し・候補色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}
@@ -343,6 +343,9 @@ class LabActivity: Activity() {
         }
     }
     private fun layoutPage(){
+        toggle("compactBottom","下部余白を詰めてキーを拡大",true)
+        slider("bottomGapDp","下部余白（dp）",0,24,8)
+        hint("システムジェスチャーと干渉しない範囲で下端余白を削減し、その分をキー行の高さに配分します。暴発する場合は数値を上げてください。")
         toggle("size","サイズを上書き",false)
         slider("height","高さ（dp）",200,380,280)
         slider("width","横幅（%）",75,100,100)

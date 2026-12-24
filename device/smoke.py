@@ -265,7 +265,12 @@ if len(sys.argv)>1:
         time.sleep(.6)
     adb('logcat','-c')
     fresh()
-    kuten_hits=re.findall(r'physical QWERTYKeyKuten (\d+) (\d+)',events())
+    layout_log=events()
+    # Globe key must be hidden while あa (SwitchRomajiEnglish) and 123 (SwitchMode) remain visible.
+    assert 'physical QWERTYKeySwitchDefaultLayout ' not in layout_log, 'Globe key should be hidden'
+    kuten_hits=re.findall(r'physical QWERTYKeyKuten (\d+) (\d+)',layout_log)
+    switch_mode_hits=re.findall(r'physical QWERTYKeySwitchMode (\d+) (\d+)',layout_log)
+    assert switch_mode_hits, '123 switch key missing'
     long_press_xy(keys['q'])
     long_press_xy(keys['p'])
     long_press_xy(keys['p'])
@@ -275,7 +280,30 @@ if len(sys.argv)>1:
         long_press_xy(kuten_hits[-1])
         long_press_xy(keys['t'])
         expect('100.5')
-    print('PASS QWERTY long-press 100 / 100.5 and 1-tap number bar',flush=True)
+    print('PASS QWERTY long-press 100 / 100.5, 1-tap number bar, and globe key removed',flush=True)
+
+    # Password field (TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_PASSWORD = 0x81):
+    # Q-P long-press digits and 123 number keyboard must work while Lab stays strictly OFF.
+    adb('logcat','-c')
+    fresh(input_type=0x81)
+    assert 'editor-policy OFF' in events(), 'Password field must enforce EditorPolicy.OFF'
+    long_press_xy(keys['q'])
+    long_press_xy(keys['p'])
+    # Switch to 123 number layout and tap top row (1, 2) then return to ABC.
+    shell('input','tap',*switch_mode_hits[-1])
+    time.sleep(.7)
+    shell('input','tap',*keys['q'])
+    time.sleep(.4)
+    shell('input','tap',*keys['w'])
+    time.sleep(.4)
+    shell('input','tap',*switch_mode_hits[-1])
+    time.sleep(.7)
+    pw_log=events()
+    assert 'fixture raw=' not in pw_log, 'Password field leaked raw trace'
+    assert 'numstrip-active' not in pw_log, 'Password field leaked 1-tap number strip'
+    pw_text=field().get('text') or ''
+    assert len(pw_text)==4, ('Expected 4 password characters (1012), got', repr(pw_text))
+    print('PASS password field Q-P long-press + 123 digit input with strict privacy',flush=True)
 
     fresh()
     type_word('miri')

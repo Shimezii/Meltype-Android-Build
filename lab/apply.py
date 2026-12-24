@@ -27,7 +27,7 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','ClipboardClassifier.java','RomajiShape.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
+for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','ClipboardClassifier.java','RomajiShape.java','BottomInsetPolicy.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -36,8 +36,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.15.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.15.0').replace('@string/title_activity_main','Sumire Lab 0.15.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.16.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.16.0').replace('@string/title_activity_main','Sumire Lab 0.16.0'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -47,7 +47,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.15.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.16.0</string></resources>')
 
 # Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
 for obj, hw, fw in [
@@ -90,6 +90,138 @@ replace(keyinfo,
     "        override val tap: Char get() = '、'\n"
     "        override val capChar: Char? get() = null\n"
     "        override val variations: List<Char> get() = listOf(',', '、', '©', '®', '™', '¶', '§', '∆')")
+replace(keyinfo,
+    "    object KeyComma : QWERTYVariation() {\n"
+    "        override val tap: Char get() = ','\n"
+    "        override val capChar: Char? get() = null\n"
+    "        override val variations: List<Char> get() = listOf('、', '©', '®', '™', '¶', '§', '∆')",
+    "    object KeyComma : QWERTYVariation() {\n"
+    "        override val tap: Char get() = ','\n"
+    "        override val capChar: Char? get() = null\n"
+    "        override val variations: List<Char> get() = listOf(',', '、', '©', '®', '™', '¶', '§', '∆')")
+
+# Remove globe key (key_switch_default) and redistribute its 0.5 weight across touten/space/kuten/return.
+# Keep あa key (switch_romaji_english) and KeyUsage 52-key compatibility untouched.
+for layout_rel in [
+    'qwerty_keyboard/src/main/res/layout/qwerty_layout.xml',
+    'qwerty_keyboard/src/main/res/layout-land/qwerty_layout.xml',
+]:
+    lf = root / layout_rel
+    replace(lf,
+        '''        android:id="@+id/key_switch_default"
+        android:layout_width="0dp"
+        android:layout_height="0dp"''',
+        '''        android:id="@+id/key_switch_default"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone"''')
+    replace(lf,
+        '''        app:layout_constraintEnd_toStartOf="@+id/key_space"
+        app:layout_constraintHorizontal_weight="0.5"
+        app:layout_constraintStart_toEndOf="@id/key_switch_default"''',
+        '''        app:layout_constraintEnd_toStartOf="@+id/key_space"
+        app:layout_constraintHorizontal_weight="0.6"
+        app:layout_constraintStart_toEndOf="@id/key_switch_default"''')
+    replace(lf,
+        '''        app:layout_constraintEnd_toStartOf="@+id/key_kuten"
+        app:layout_constraintHorizontal_weight="1"
+        app:layout_constraintStart_toEndOf="@id/key_touten"''',
+        '''        app:layout_constraintEnd_toStartOf="@+id/key_kuten"
+        app:layout_constraintHorizontal_weight="1.2"
+        app:layout_constraintStart_toEndOf="@id/key_touten"''')
+    replace(lf,
+        '''        app:layout_constraintEnd_toStartOf="@+id/cursor_left"
+        app:layout_constraintHorizontal_weight="0.5"
+        app:layout_constraintStart_toEndOf="@id/key_space"''',
+        '''        app:layout_constraintEnd_toStartOf="@+id/cursor_left"
+        app:layout_constraintHorizontal_weight="0.6"
+        app:layout_constraintStart_toEndOf="@id/key_space"''')
+    replace(lf,
+        '''        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_weight="1"
+        app:layout_constraintStart_toEndOf="@id/cursor_right"''',
+        '''        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_weight="1.1"
+        app:layout_constraintStart_toEndOf="@id/cursor_right"''')
+replace(q, '        binding.keySwitchDefault.isVisible = showSwitchKey',
+        '        binding.keySwitchDefault.isVisible = false')
+
+# Reclaim excess navigation-bar bottom padding into key-row height without increasing total IME height.
+after(ime, '    private var systemBottomInset = 0', '''
+    private fun labEffectiveBottomPadding(): Int {
+        val p = getSharedPreferences("lab01", 0)
+        return lab.sumire.BottomInsetPolicy.effectivePaddingPx(
+            systemBottomInset, p.getInt("bottomGapDp", lab.sumire.BottomInsetPolicy.DEFAULT_GAP_DP),
+            resources.displayMetrics.density, p.getBoolean("enabled", true) && p.getBoolean("compactBottom", true)
+        )
+    }
+    private fun labReclaimedBottomPx(): Int {
+        val p = getSharedPreferences("lab01", 0)
+        return lab.sumire.BottomInsetPolicy.reclaimedHeightPx(
+            systemBottomInset, p.getInt("bottomGapDp", lab.sumire.BottomInsetPolicy.DEFAULT_GAP_DP),
+            resources.displayMetrics.density, p.getBoolean("enabled", true) && p.getBoolean("compactBottom", true)
+        )
+    }''')
+replace(ime,
+    '''        val heightPx = geometryHeight(activeGeometryView, geometry, baseHeightPx, candidateAreaHeight + dockedCandidateChromeHeight)
+        val baseKeyboardHeight = heightPx + candidateAreaHeight
+        val contentKeyboardHeight = if (floatingCandidateSurfaceActive) {
+            heightPx
+        } else {
+            baseKeyboardHeight + dockedCandidateChromeHeight
+        }
+        // Keep the candidate/body budget independent from the navigation-bar safe area.
+        // The visible input view includes the safe area, while its bottom padding keeps content
+        // above it. This prevents the inset from shrinking the configured candidate view.
+        val inputViewHeight = contentKeyboardHeight + systemBottomInset''',
+    '''        val reclaimedBottom = if (!isFloating && !isSymbol) labReclaimedBottomPx() else 0
+        val effectiveBottomInset = if (!isFloating && !isSymbol) labEffectiveBottomPadding() else systemBottomInset
+        val heightPx = geometryHeight(activeGeometryView, geometry, baseHeightPx + reclaimedBottom, candidateAreaHeight + dockedCandidateChromeHeight)
+        val baseKeyboardHeight = heightPx + candidateAreaHeight
+        val contentKeyboardHeight = if (floatingCandidateSurfaceActive) {
+            heightPx
+        } else {
+            baseKeyboardHeight + dockedCandidateChromeHeight
+        }
+        val inputViewHeight = contentKeyboardHeight + effectiveBottomInset''')
+replace(ime, '                    bottomInsetPx = systemBottomInset,',
+        '                    bottomInsetPx = effectiveBottomInset,')
+replace(ime,
+    '''            mainView.root.paddingBottom != systemBottomInset
+        ) {
+            mainView.root.setPadding(0, 0, 0, systemBottomInset)''',
+    '''            mainView.root.paddingBottom != labEffectiveBottomPadding()
+        ) {
+            mainView.root.setPadding(0, 0, 0, labEffectiveBottomPadding())''')
+replace(ime, '        mainView.root.setPadding(0, 0, 0, systemBottomInset)',
+        '        mainView.root.setPadding(0, 0, 0, labEffectiveBottomPadding())')
+
+# Password fields (docked & floating): always commit half-width ASCII directly (no romaji/zenkaku, no Lab candidates/learning).
+pw_old = '''            in passwordTypes -> {
+                if (showCandidateInPasswordPreference == true) {
+                    sendKeyChar(charToSend)
+                } else {
+                    setCurrentInputCharacterContinuous(
+                        charToSend, insertString, sb
+                    )
+                }
+            }'''
+pw_new = '''            in passwordTypes -> {
+                val safeChar = charToSend.toHankaku()
+                if (showCandidateInPasswordPreference == true) {
+                    if (safeChar in ' '..'~') {
+                        if (currentInputConnection?.commitText(safeChar.toString(), 1) != true) sendKeyChar(safeChar)
+                    } else sendKeyChar(safeChar)
+                } else {
+                    setCurrentInputCharacterContinuous(
+                        safeChar, insertString, sb
+                    )
+                }
+            }'''
+_ime_txt = ime.read_text()
+if _ime_txt.count(pw_old) != 2:
+    raise RuntimeError(f"{ime}: expected 2 passwordTypes blocks, found {_ime_txt.count(pw_old)}")
+ime.write_text(_ime_txt.replace(pw_old, pw_new))
 
 # Faster, Lab-configurable QWERTY long-press timeout (default 200ms vs upstream 300ms).
 replace(q,'            delay(longPressTimeout)','''            val labPrefs = context.getSharedPreferences("lab01", 0)
@@ -98,9 +230,12 @@ replace(q,'            delay(longPressTimeout)','''            val labPrefs = co
             } else longPressTimeout
             delay(effectiveLongPress)''')
 
-# Keep half-width ASCII 0-9, '.', ',' when selected from QWERTY long-press variations in Japanese mode.
+# Keep half-width ASCII 0-9, '.', ',' when selected from QWERTY long-press variations in Japanese mode;
+# in password fields always route directly to handleTap with half-width ASCII.
 replace(ime,'''                            if (currentInputModeForSession == InputMode.ModeJapanese) {
-                                if (inputForAppend.isNotEmpty()) {''','''                            if (currentInputModeForSession == InputMode.ModeJapanese) {
+                                if (inputForAppend.isNotEmpty()) {''','''                            if (currentInputType.isPassword() && tap != null) {
+                                handleTap(tap.toHankaku(), "", sb, mainView)
+                            } else if (currentInputModeForSession == InputMode.ModeJapanese) {
                                 if (variations == null && tap != null && lab.sumire.NumberStrip.isNumericVariationChar(tap) &&
                                     getSharedPreferences("lab01", 0).getBoolean("enabled", true)) {
                                     romajiConverter?.let { converter ->

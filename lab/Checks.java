@@ -214,6 +214,16 @@ public class Checks {
         assert ClipboardClassifier.findDuplicateIndex(java.util.List.of("first","second","third"),"second")==1;
         assert ClipboardClassifier.findDuplicateIndex(java.util.List.of("first","second"),"missing")==-1;
 
+        // BottomInsetPolicy: reclaimed height + effective padding == systemBottomInset, clamped to [0..24]dp.
+        assert BottomInsetPolicy.effectivePaddingPx(120,8,3.0f,true)==24;
+        assert BottomInsetPolicy.reclaimedHeightPx(120,8,3.0f,true)==96;
+        assert BottomInsetPolicy.effectivePaddingPx(120,8,3.0f,true)+BottomInsetPolicy.reclaimedHeightPx(120,8,3.0f,true)==120;
+        assert BottomInsetPolicy.effectivePaddingPx(120,0,3.0f,true)==0 && BottomInsetPolicy.reclaimedHeightPx(120,0,3.0f,true)==120;
+        assert BottomInsetPolicy.effectivePaddingPx(120,99,3.0f,true)==72 && BottomInsetPolicy.reclaimedHeightPx(120,99,3.0f,true)==48;
+        assert BottomInsetPolicy.effectivePaddingPx(120,8,3.0f,false)==120 && BottomInsetPolicy.reclaimedHeightPx(120,8,3.0f,false)==0;
+        assert BottomInsetPolicy.effectivePaddingPx(12,8,3.0f,true)==12 && BottomInsetPolicy.reclaimedHeightPx(12,8,3.0f,true)==0;
+        assert BottomInsetPolicy.effectivePaddingPx(0,8,3.0f,true)==0 && BottomInsetPolicy.reclaimedHeightPx(0,8,3.0f,true)==0;
+
         // RomajiShape: structural romaji vs non-romaji classification before dictionary lookup.
         for(String nonRomaji:new String[]{"ssd","gmail","outlook","netflix","streaming","cfexpress","github","script","check","phone","v0.14","F1.4","a@b","usb-c","my_var"}){
             assert RomajiShape.isNonRomaji(nonRomaji) : "Expected NON_ROMAJI: "+nonRomaji;
