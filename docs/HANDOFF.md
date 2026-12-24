@@ -1,0 +1,51 @@
+# Sumire Lab 開発引き継ぎ（2026-12-24）
+
+以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
+
+## 目的・優先順位
+日本語QWERTYを使ったまま、日英切替キー（あa）がなくても困らないAndroid IMEを作る。英字の生打鍵・日本語の読みの両方から自然に候補を出し、製品名・略語・単位・混在文・誤打鍵を扱う。Gboardのような予測変換の使い勝手、Meltypeの日英判定、スミレのカスタマイズ性を重視。完全オフライン・端末内処理。入力不能・クラッシュ・誤確定を避ける。**キー削除・母音リマップ・配列変更は最後。** 今の段階では行わない。
+
+## 環境・リポジトリ
+- 開発リポジトリ：https://github.com/Shimezii/Meltype-Android-Build
+- 開発ブランチ：`sumire-lab-v01`（デフォルトブランチと混同しない）
+- 動作検証済みコードのコミット：`39dfc1e8493acc7e87f6133792d442badeef2785`
+- 上流スミレ：KazumaProject/JapaneseKeyboard、固定コミット `cc691ca1e986e9be62674e8b87abe3be626df447`（1.7.199）
+- 上流Meltype：meltype/Meltype、固定コミット `9ea8fd153f58577b640185d7281a11a988f687ce`。
+- GitHub Actionsが上流を取得し、`lab/apply.py` で統合パッチを適用する構成。上流リポジトリ自体への直接変更は不要。Java 17、.NET 11、Android SDK/NDKはワークフローで管理。
+- 実機：Android 16のPOCO F9 Ultra、RAM 16GB/512GB、root可。ARM64が配布用、x86_64はエミュレーター検証用。
+
+## 最新状態
+- 0.12.5-lab（versionCode 1100）：ARM64/x86_64ビルド、エミュレーター、署名、公開ファイル再取得と照合がすべて成功。
+- [Actions実行 51456397542](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51456397542)
+- [Sumire-Lab-0.12.5.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.12.5-1100/Sumire-Lab-0.12.5.apk)
+- ユーザーの実機では0.12.4（1094）への更新を確認済み。0.12.5のインストール・実機動作は未確認。
+- 0.12.4で設定のステータスバー重なり・戻るジェスチャー・起動クラッシュ（DecorView未準備時のWindowInsetsController取得）を修正。
+- 0.12.5では日本語モード中の生英字列を候補として提示し、小書きかな・促音を含む混在未確定文字の復元を改善。Google検索とBare Browser等の制限付き欄も対応。Coreのみ有効・辞書無効の条件も修正済み。
+- 通常欄、Google検索相当（inputType=0xac001, imeOptions=0x40000006）、Bare Browser相当（0x80011, 0x12000002）の全てで gmail/outlook/netflix/manakana の通常・展開候補を確認。通常欄で Outlook の自動表示も確認。日本語入力・削除・SSDの混在文・個人学習復元・設定操作等の既存回帰テストも成功。
+- 設定はLab拡張ON、Meltype Core ON、日英判定の入力欄反映ON、ローカルAIはNazuna推奨（Zenzは選択式）。Zenzの待機0ms・直前文脈32文字は試験設定。AI推論自体の実時間は残る。実機の速度・変換精度は未測定。
+
+## 実装の読み方
+- `lab/apply.py`：上流のIME、候補表示、キー入力、統計、設定等の統合。固定コミットのアンカーを厳密に照合する。
+- `lab/Lab.kt`、`RawKeys.java`、`Live.java`、`EditorPolicy.java`：現在の未確定文字、元の打鍵、Meltypeの応答、入力種別の保護・候補追加。元の日本語先頭候補を維持。制限付き欄では一時的な打鍵のみ保持し、学習・統計・文脈・自動置換は行わない。パスワード等は対象外。
+- `lab/Words.java`、`EnglishIndex.java`、`Detector.kt`、`Units.java`：読み・英字候補・限定的な辞書・略語・単位・補完・訂正。ビルド時にMeltypeから英語辞書を生成。
+- `lab/CoreWorker.kt`、`core/`：Meltype Coreの隔離プロセス。以前のネイティブ直接組み込みはクラッシュした。応答の世代管理、時間制限、失敗時の通常入力継続を維持。
+- `lab/LocalPrediction.kt`、`AdaptiveLexicon.java`、`PreferenceMemory.kt`、`Ranker.java`：端末内学習、予測順位・暗号化保存。個人学習とキー位置学習は独立。
+- `lab/ClipboardGroups.kt`、`clipboard_patch.py`、`LabActivity.kt`、`KeyUsage.java`：クリップボード分類、設定、全52キーの使用統計。設定の移行やリセットを勝手に行わない。
+- `lab/Checks.java`、`device/test.sh`、`device/smoke.py`、`device/settings_ui.py`：単体・実キー操作・設定の回帰検証。
+- `.github/workflows/lab01.yml`：正式ビルド→エミュレーター→既存鍵で署名→バージョン付きAPKをReleaseへ公開→再取得してバイト一致確認。README.mdが変更履歴、docs/README.mdは一部古い（0.3中心）ので最新コードを優先。
+
+## 署名・更新・配布
+- applicationId：`com.kazumaproject.markdownhelperkeyboard.shimezii.lab`。変更禁止。バージョンコードを確実に増加させる（現行CIで自動計算）。
+- GitHub Actionsの既存Secret `SUMIRE_SIGNING_KEY` を継続使用。鍵本体の表示・取得・再生成・コミットは不要。署名証明書SHA-256は現行workflowの固定値を維持。新しいリポジトリへのforkは既存Secretを引き継がない。
+- Releaseの正式なARM64 APKを直接配布（ZIP不要）。ファイル名にバージョンを含める。内部候補APKやemulator-onlyをユーザーへ渡さない。
+- 以前、端末側でINSTALL_PARSE_FAILED_NO_CERTIFICATES / APK Signature Scheme v3: SHA-256 digest of contents did not verifyが発生した。公開APKはGitHub上の照合に合格。Termuxで直接取得＋SHA256SUMS.txt照合＋`pm install -r` により0.12.4の上書き更新成功。署名検証の無効化やアンインストールはしない。
+- 署名・APKの公開は全テスト成功後のみ。テストをスキップして成功扱いしない。失敗時はジョブのログを確認、原因を直して再検証する。
+
+## 次に進めること
+1. 現在のブランチと最新の成功ビルドを確認し、0.12.5を基準にする。
+2. 生打鍵から英字を出す既存の処理を維持し、削除・再入力・連続入力・途中確定を含む回帰テストを拡充。
+3. 日本語読みから英語の綴りへの一般化（発音辞書・読み索引・文字列照合・ランキング。例：あうとるっく→Outlook、まいくろそふと→Microsoft、ふぉとしょっぷ→Photoshop）。個々の単語の手登録だけで終わらせない。利用可能な辞書のライセンス、サイズ、速度、誤変換率を評価する。辞書の導入元は未決定。
+4. 日本語と英字が混在する文章の文脈順位補正・予測・QWERTYの誤打鍵補正を改善。例：あい→AI/ai/愛、35みり→35mm、ssdのかかく→SSDの価格、keybaord→keyboard。既存の日本語候補・確定操作は維持し、曖昧な読みを強制置換しない。
+5. 端末内推論の速度と安定性を確認し、遅延・誤訂正を減らす。ネット接続なしで入力できることを確認する。
+6. 設定/クリップボード/学習データ/統計と上書き更新の互換性を維持。キー使用頻度のデータ収集を継続し、配列変更・あa削除は最後に検討。
+7. 実装ごとに単体テスト→両ABI→エミュレーター→署名/直接APK公開の順で確認。Android実機の未検証項目は正直に区別する。
