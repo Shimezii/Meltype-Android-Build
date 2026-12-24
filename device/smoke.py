@@ -231,6 +231,18 @@ if len(sys.argv)>1:
                 assert 'fixture raw=' not in events(), 'Restricted editor logged raw trace'
             print('PASS '+name+' '+word+' literal candidate in both lists',flush=True)
 
+    # Phonetic readings, including Japanese suffixes, work without English mode or internet.
+    for name,input_type,ime_options in (('Normal',1,0),('Bare Browser',0x80011,0x12000002)):
+        for spelling,expected in (('maikurosofuto','Microsoft'),('fotoshoppu','Photoshop'),('sutorimingu','streaming'),('maikurosofutono','Microsoftの')):
+            adb('logcat','-c')
+            fresh(input_type=input_type,ime_options=ime_options)
+            type_word(spelling)
+            for _ in range(24):
+                if expected+'-both-lists' in events(): break
+                time.sleep(.5)
+            assert expected+'-both-lists' in events(), (name,spelling,expected,field().get('text'),events()[-1300:])
+            print('PASS '+name+' phonetic '+expected,flush=True)
+
     fresh()
     type_word('miri')
     expect('みり')

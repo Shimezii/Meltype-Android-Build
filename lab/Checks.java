@@ -164,6 +164,32 @@ public class Checks {
         assert CandidateInk.kind("SSDの価格",9)==2;
         assert CandidateInk.kind("日本語",9)==0;
         assert CandidateInk.kind("にほんご",15)==3;
+        ReadingIndex mini=new ReadingIndex(java.util.List.of("こんぴゅた\tcomputer\t0","まいくろそふと\tmicrosoft\t0"));
+        assert mini.suggest("コンピューター").contains("computer");
+        assert mini.suggest("まいくろそふとの").contains("Microsoftの");
+        assert mini.suggest("まいくろそふと").contains("Microsoft");
+        assert mini.suggest("まいくろそふと123").isEmpty();
+        assert mini.suggest("あい").isEmpty();
+        assert mini.suggest("パスワード!").isEmpty();
+        if(args.length>0){
+            ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
+            assert indexFull.size()>100000;
+            String[] trials={
+                "まいくろそふと Microsoft","こんぴゅーたー computer","ふぉとしょっぷ Photoshop",
+                "あうとるっく Outlook","ねっとふりっくす Netflix","きーぼーど keyboard",
+                "ぶらうざー browser","まいくろふぉん microphone","すとりーみんぐ streaming",
+                "いんたーねっと internet","そふとうぇあ software","ばってりー battery",
+                "あだぷたー adapter","げーみんぐ gaming","すぴーかー speaker","ぶるーとぅーす Bluetooth",
+                "いんたーふぇーす interface","へっどふぉん headphone","あっぷる apple","くらうど cloud",
+                "かめら camera","れんず lens","まいくろそふとの Microsoftの"
+            };
+            long start=System.nanoTime();
+            for(String trial:trials){
+                String[] parts=trial.split(" ");
+                assert indexFull.suggest(parts[0]).stream().anyMatch(w->w.equalsIgnoreCase(parts[1])) : trial+" "+indexFull.suggest(parts[0]);
+            }
+            System.out.println("PASS phonetic dictionary: "+trials.length+" examples, "+indexFull.size()+" rows, "+(System.nanoTime()-start)/1000000.0+" ms total");
+        }
         System.out.println("Live, suggestion, and local prediction checks passed");
     }
 }

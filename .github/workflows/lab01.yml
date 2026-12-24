@@ -1,4 +1,4 @@
-name: Sumire Lab 0.12.5
+name: Sumire Lab 0.13.0
 on:
   push:
     branches: [sumire-lab-v01]
@@ -46,6 +46,12 @@ jobs:
           ref: 9ea8fd153f58577b640185d7281a11a988f687ce
           path: mel
           persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: cmusphinx/cmudict
+          ref: 74790861f652b15e4ac49015a90074ad62a27690
+          path: cmudict
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -62,6 +68,10 @@ jobs:
           java -ea -cp "$RUNNER_TEMP" lab.sumire.Checks
           python3 lab/apply.py sumire ${{ matrix.abi }}
           git -C sumire diff --check
+          mkdir -p sumire/app/src/main/assets/lab
+          python3 lab/build_readings.py cmudict/cmudict.dict sumire/app/src/main/assets/lab/english-readings.tsv
+          cp cmudict/LICENSE sumire/app/src/main/assets/lab/CMUdict-LICENSE.txt
+          java -ea -cp "$RUNNER_TEMP" lab.sumire.Checks sumire/app/src/main/assets/lab/english-readings.tsv
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '11.0.x'
@@ -124,6 +134,8 @@ jobs:
           if grep -q 'libMeltypeNative.so' "$RUNNER_TEMP/files"; then exit 1; fi
           grep 'liblabcore.so' "$RUNNER_TEMP/files"
           grep 'assets/lab/english.txt' "$RUNNER_TEMP/files"
+          grep 'assets/lab/english-readings.tsv' "$RUNNER_TEMP/files"
+          grep 'assets/lab/CMUdict-LICENSE.txt' "$RUNNER_TEMP/files"
           grep 'ggml-model-Q5_K_M.gguf' "$RUNNER_TEMP/files"
           grep 'nazuna.*\.gguf' "$RUNNER_TEMP/files"
       - uses: actions/upload-artifact@v7

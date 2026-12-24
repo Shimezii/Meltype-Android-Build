@@ -96,7 +96,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val mode=EditorPolicy.classify(editor.inputType,editor.imeOptions)
         statelessAllowed=mode!=EditorPolicy.Mode.OFF
         if(!statelessAllowed)return
-        if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true)) Detector.start(context)
+        if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true) || prefs.getBoolean("dict",true)) Detector.start(context)
         allowed=mode==EditorPolicy.Mode.FULL
         if(adaptiveOn())LocalPrediction.start(context)
     }
@@ -213,10 +213,11 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
         }else emptyList()
         val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
+        val sound=if(prefs.getBoolean("dict",true))Detector.readings(input) else emptyList()
         val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
         val standard=if(base.isEmpty())emptyList() else (listOfNotNull(core,alternate)+Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+literal+englishMore.take(3)).filter { it!=input }.distinct().take(11)
-        val add=(personal.take(3)+standard).filter { it!=input }.distinct().take(14)
+            prefs.getBoolean("dict",true),prefs.getBoolean("typo",true),english)+sound+literal+englishMore.take(3)).filter { it!=input }.distinct().take(15)
+        val add=(personal.take(3)+standard).filter { it!=input }.distinct().take(18)
         return reorder(input,addCandidates(input,base,add))
     }
 
@@ -226,11 +227,12 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val traced=readOnlyKeys.forInput(input)
         val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
         val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
+        val sound=if(prefs.getBoolean("dict",true))Detector.readings(input) else emptyList()
         val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
         val predicted=if(raw.length>=4) Detector.predict(raw,
             prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
         val add=(Words.suggest(input,raw,"",prefs.getBoolean("dict",true),
-            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+literal+predicted.take(3)).distinct().take(9)
+            raw.isNotEmpty() && prefs.getBoolean("typo",true),known)+sound+literal+predicted.take(3)).distinct().take(13)
         return addCandidates(input,base,add)
     }
     private fun addCandidates(input:String,base:List<Candidate>,add:List<String>):List<Candidate>{

@@ -196,7 +196,7 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.12.5",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.13.0",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、候補の色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}
@@ -259,7 +259,7 @@ class LabActivity: Activity() {
         toggle("englishPredict","英単語の入力途中から補完",true)
         toggle("englishTypos","英単語辞書で打ち間違い候補を出す",true)
         val status=label("Meltype の状態を確認中")
-        if(prefs.getBoolean("enabled",true)&&prefs.getBoolean("mel",true)) Detector.start(this)
+        if(prefs.getBoolean("enabled",true)&&(prefs.getBoolean("mel",true)||prefs.getBoolean("dict",true))) Detector.start(this)
         fun updateStatus(attempt:Int) {
             status.text="Meltype 辞書  "+when(Detector.state()){
                 2 -> "準備完了"
@@ -267,7 +267,13 @@ class LabActivity: Activity() {
                 -1 -> "読み込み失敗。スミレのみで動作"
                 else -> "未起動"
             }
-            if(attempt<10 && Detector.state()==1 && status.isAttachedToWindow)status.postDelayed({updateStatus(attempt+1)},500)
+            status.text=status.text.toString()+"\n英語発音辞書  "+when(Detector.readingState()){
+                2 -> "準備完了"
+                1 -> "読み込み中"
+                -1 -> "読み込み失敗（通常入力は継続）"
+                else -> "未起動"
+            }
+            if(attempt<20 && (Detector.state()==1 || Detector.readingState()==1) && status.isAttachedToWindow)status.postDelayed({updateStatus(attempt+1)},500)
         }
         updateStatus(0)
     }
