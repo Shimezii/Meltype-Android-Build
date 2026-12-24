@@ -94,6 +94,7 @@ tap("変換・入力補助")
 assert find(name).get("checked")!=before
 tap(name)
 assert find(name).get("checked")==before
+find("生打鍵のローマ字候補を表示",scroll=True)
 find("QWERTY長押し時間（ms）","content-desc",True)
 find("数字入力後に1タップ数字列を表示",scroll=True)
 back()

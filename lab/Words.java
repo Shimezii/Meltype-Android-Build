@@ -132,6 +132,15 @@ public final class Words {
     /** Literal key spelling is a selectable candidate, even for unknown words.
      * Never automatically replace an ambiguous Japanese reading with this spelling. */
     public static List<String> literalCandidates(String input,String raw,boolean exactTrace){
+        if(raw!=null && RomajiShape.isMixedAlnumSymbol(raw)){
+            if(!exactTrace && !raw.equalsIgnoreCase(normalize(input)))return Collections.emptyList();
+            LinkedHashSet<String> out=new LinkedHashSet<>();
+            out.add(raw);
+            String lower=raw.toLowerCase(Locale.ROOT);
+            if(!lower.equals(raw))out.add(lower);
+            out.remove(input);
+            return new ArrayList<>(out);
+        }
         String key=normalize(raw);
         if(!key.matches("[a-z]{2,48}"))return Collections.emptyList();
         if(!exactTrace && !key.equals(dictionaryRaw(input)))return Collections.emptyList();

@@ -196,7 +196,7 @@ class LabActivity: Activity() {
         }
     }
     private fun homePage(){
-        label("Sumire Lab 0.14.0",16f).apply{setTextColor(accent)}
+        label("Sumire Lab 0.15.0",16f).apply{setTextColor(accent)}
         card("AI・日英判定","Meltype Core、Nazuna / Zenz、推論速度"){go("ai")}
         card("変換・入力補助","英語候補、誤入力補正、数字長押し・候補色分け"){go("conversion")}
         card("個人学習","予測の学習、タップ位置の補正、学習データ"){go("learning")}
@@ -258,6 +258,8 @@ class LabActivity: Activity() {
         toggle("typo","登録語のタイプミス補正",true)
         toggle("englishPredict","英単語の入力途中から補完",true)
         toggle("englishTypos","英単語辞書で打ち間違い候補を出す",true)
+        toggle("rawRomajiLiteral","生打鍵のローマ字候補を表示",true)
+        hint("辞書や混在語に一致しない場合のみ末尾に表示します。ローマ字として不成立な英字・記号列は常時表示します。")
         section("数字・記号入力")
         slider("longPressMs","QWERTY長押し時間（ms）",120,400,200)
         toggle("numStrip","数字入力後に1タップ数字列を表示",true)

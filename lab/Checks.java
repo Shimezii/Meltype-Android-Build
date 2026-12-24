@@ -214,7 +214,31 @@ public class Checks {
         assert ClipboardClassifier.findDuplicateIndex(java.util.List.of("first","second","third"),"second")==1;
         assert ClipboardClassifier.findDuplicateIndex(java.util.List.of("first","second"),"missing")==-1;
 
-        // MixedWords: general Latin-prefix + Japanese/katakana without individual compound dictionary.
+        // RomajiShape: structural romaji vs non-romaji classification before dictionary lookup.
+        for(String nonRomaji:new String[]{"ssd","gmail","outlook","netflix","streaming","cfexpress","github","script","check","phone","v0.14","F1.4","a@b","usb-c","my_var"}){
+            assert RomajiShape.isNonRomaji(nonRomaji) : "Expected NON_ROMAJI: "+nonRomaji;
+        }
+        for(String validRomaji:new String[]{"emaunnto","manakana","kyouha","konnichiha","efuchi","kuwa","ai","kitte","massugu","su-pa-"}){
+            assert RomajiShape.classify(validRomaji)==RomajiShape.Kind.ROMAJI : "Expected ROMAJI: "+validRomaji;
+        }
+        assert Words.literalCandidates("v0.14","v0.14",true).isEmpty();
+        assert Words.literalCandidates("ｖ0.14","v0.14",true).contains("v0.14");
+        assert Words.literalCandidates("ｆ1.4","F1.4",true).containsAll(java.util.List.of("F1.4","f1.4"));
+        assert Words.literalCandidates("あ@b","a@b",true).contains("a@b");
+
+        // Candidate assembly priority:
+        // (1) NON_ROMAJI raw literals rank high even without dictionary hits.
+        java.util.List<String> nonRomajiOut=RomajiShape.assemble("ｖ0.14","v0.14",java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of("v0.14"),java.util.List.of(),false,10);
+        assert nonRomajiOut.equals(java.util.List.of("v0.14"));
+        // (2) Valid romaji with mixed/weak hits: MixedWords outranks weak ReadingIndex (eマウント > amount), raw romaji (emaunnto) excluded.
+        java.util.List<String> emauntoOut=RomajiShape.assemble("えまうんと","emaunnto",java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of("eマウント","Eマウント"),java.util.List.of("amount"),java.util.List.of("emaunnto"),java.util.List.of(),true,10);
+        assert emauntoOut.equals(java.util.List.of("eマウント","Eマウント","amount")) : emauntoOut;
+        assert !emauntoOut.contains("emaunnto");
+        // (3) Valid romaji with NO structured hits (manakana): kept when toggle ON, omitted when toggle OFF.
+        assert RomajiShape.assemble("まなかな","manakana",java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of("manakana"),java.util.List.of(),true,10).equals(java.util.List.of("manakana"));
+        assert RomajiShape.assemble("まなかな","manakana",java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of(),java.util.List.of("manakana"),java.util.List.of(),false,10).isEmpty();
+
+        // MixedWords: general Latin-prefix + Japanese/katakana AND short 1-2 char kanji/technical suffixes.
         java.util.Set<String> miniLoan = java.util.Set.of("まうんと","どらいぶ","しゃつ","すぽーつ","あめりか");
         assert MixedWords.suggest("えまうんと","emaunto",java.util.List.of("えまうんと"),miniLoan::contains).containsAll(java.util.List.of("eマウント","Eマウント"));
         assert MixedWords.suggest("いーまうんと","i-maunto",java.util.List.of("イーマウント"),miniLoan::contains).contains("eマウント");
@@ -223,13 +247,23 @@ public class Checks {
         assert MixedWords.suggest("てぃーしゃつ","thi-shatsu",java.util.List.of("ティーシャツ"),miniLoan::contains).contains("Tシャツ");
         assert MixedWords.suggest("ｔしゃつ","tshatsu",java.util.List.of("ｔしゃつ"),miniLoan::contains).contains("Tシャツ");
         assert MixedWords.suggest("いーすぽーつ","i-supo-tsu",java.util.List.of("イースポーツ"),miniLoan::contains).contains("eスポーツ");
-        // False-positive guards on ordinary Japanese words.
+        // Short kanji/technical suffixes (F値/f値, B型, X線, Y軸, P値/p値, direct ASCII fち, baseCandidates kanji extraction).
+        assert MixedWords.suggest("えふち","efuchi",java.util.List.of("絵淵"),miniLoan::contains).containsAll(java.util.List.of("F値","f値"));
+        assert MixedWords.suggest("ｆち","fchi",java.util.List.of("ｆち"),miniLoan::contains).containsAll(java.util.List.of("F値","f値"));
+        assert MixedWords.suggest("びーがた","bi-gata",java.util.List.of("B型"),miniLoan::contains).contains("B型");
+        assert MixedWords.suggest("えっくすせん","ekkususen",java.util.List.of("エックス線"),miniLoan::contains).contains("X線");
+        assert MixedWords.suggest("わいじく","waijiku",java.util.List.of("Y軸"),miniLoan::contains).containsAll(java.util.List.of("Y軸","y軸"));
+        assert MixedWords.suggest("ぴーち","pi-chi",java.util.List.of("ピーチ"),miniLoan::contains).containsAll(java.util.List.of("P値","p値"));
+        assert MixedWords.suggest("えーかん","e-kan",java.util.List.of("エー館"),miniLoan::contains).contains("A館");
+        // False-positive guards on ordinary Japanese words and particles.
         assert MixedWords.suggest("えいが","eiga",java.util.List.of("映画"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("えいがかん","eigakan",java.util.List.of("映画館"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("えきまえ","ekimae",java.util.List.of("駅前"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("えんぴつ","enpitsu",java.util.List.of("鉛筆"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("あめりか","amerika",java.util.List.of("アメリカ"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("あい","ai",java.util.List.of("愛"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("えふの","efuno",java.util.List.of("えふの"),miniLoan::contains).isEmpty();
+        assert MixedWords.suggest("しーを","si-wo",java.util.List.of("しーを"),miniLoan::contains).isEmpty();
 
         if(args.length>0){
             ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
@@ -252,14 +286,21 @@ public class Checks {
                 String[] parts=trial.split(" ");
                 assert indexFull.suggest(parts[0]).stream().anyMatch(w->w.equalsIgnoreCase(parts[1])) : trial+" "+indexFull.suggest(parts[0]);
             }
+            // Verify cost-tiered ranking: えまうんと -> eマウント/Eマウント strictly before weak-vowel amount, emaunnto omitted.
+            java.util.List<String> exactE=indexFull.suggestExact("えまうんと");
+            java.util.List<String> weakE=indexFull.suggestWeak("えまうんと");
+            java.util.List<String> mixedE=MixedWords.suggest("えまうんと","emaunnto",java.util.List.of("えまうんと"),s->!indexFull.suggest(s).isEmpty());
+            java.util.List<String> rankedE=RomajiShape.assemble("えまうんと","emaunnto",java.util.List.of(),java.util.List.of(),exactE,mixedE,weakE,java.util.List.of("emaunnto"),java.util.List.of(),true,10);
+            assert rankedE.indexOf("eマウント")>=0 && rankedE.indexOf("eマウント")<rankedE.indexOf("amount") : rankedE;
+            assert !rankedE.contains("emaunnto") : rankedE;
             // Verify MixedWords against the real phonetic index.
-            assert MixedWords.suggest("えまうんと","emaunto",java.util.List.of("えまうんと"),s->!indexFull.suggest(s).isEmpty()).contains("eマウント");
             assert MixedWords.suggest("しーどらいぶ","si-doraibu",java.util.List.of("シードライブ"),s->!indexFull.suggest(s).isEmpty()).contains("Cドライブ");
             assert MixedWords.suggest("てぃーしゃつ","thi-shatsu",java.util.List.of("ティーシャツ"),s->!indexFull.suggest(s).isEmpty()).contains("Tシャツ");
+            assert MixedWords.suggest("えふち","efuchi",java.util.List.of("絵淵"),s->!indexFull.suggest(s).isEmpty()).containsAll(java.util.List.of("F値","f値"));
             assert MixedWords.suggest("えいが","eiga",java.util.List.of("映画"),s->!indexFull.suggest(s).isEmpty()).isEmpty();
             assert MixedWords.suggest("えきまえ","ekimae",java.util.List.of("駅前"),s->!indexFull.suggest(s).isEmpty()).isEmpty();
             System.out.println("PASS phonetic dictionary: "+trials.length+" examples, "+indexFull.size()+" rows, "+(System.nanoTime()-start)/1000000.0+" ms total");
         }
-        System.out.println("Live, suggestion, number strip, mixed word, clipboard, and local prediction checks passed");
+        System.out.println("Live, suggestion, romaji shape, number strip, mixed word, clipboard, and local prediction checks passed");
     }
 }

@@ -29,6 +29,18 @@ def apply(file):
         val rows = buildList {
             val pinned = visible.filter { it.pinned() }
             val unpinned = visible.filterNot { it.pinned() }
+            if (autoOrg) {
+                for (it in unpinned) {
+                    if (it.id() > 0 && groups.group(it.id()) < 0 && !groups.isManual(it.id())) {
+                        val slot = lab.sumire.ClipboardClassifier.classify(
+                            if (it is ClipboardItem.Text) it.text else null,
+                            it is ClipboardItem.Image,
+                            false
+                        )
+                        groups.autoAssign(it.id(), slot, false, false)
+                    }
+                }
+            }
             val groupedIds = HashSet<Long>()
             for(slot in 0 until lab.sumire.ClipboardGroups.COUNT){
                 val members = if (autoOrg) {

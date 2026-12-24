@@ -6,13 +6,17 @@ public final class RawKeys {
     private String shown="",raw="";
     public void clear(){shown="";raw="";}
     public String forInput(String input){return shown.equals(input)?raw:"";}
+    public static boolean isTraceChar(Character tap){
+        if(tap==null)return false;
+        char c=tap;
+        return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||"._-@/+:#".indexOf(c)>=0;
+    }
     public void record(String before,String after,Character tap,boolean delete){
-        String key=tap==null?"":Words.normalize(tap.toString());
         if(after.isEmpty() || after.length()>48 || after.equals(before) || delete ||
-            !key.matches("[a-z]") || (!before.isEmpty() && (!before.equals(shown)||raw.isEmpty()||raw.length()>=48))){
+            !isTraceChar(tap) || (!before.isEmpty() && (!before.equals(shown)||raw.isEmpty()||raw.length()>=48))){
             clear();return;
         }
-        raw=(before.isEmpty()?"":raw)+key;
+        raw=(before.isEmpty()?"":raw)+tap;
         shown=after;
     }
 }

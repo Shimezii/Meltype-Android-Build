@@ -243,15 +243,20 @@ if len(sys.argv)>1:
             assert expected+'-both-lists' in events(), (name,spelling,expected,field().get('text'),events()[-1300:])
             print('PASS '+name+' phonetic '+expected,flush=True)
 
-    # Expanded phonetic readings (message, storage, monitor, license) and general mixed words (eマウント, Cドライブ).
-    for spelling,expected in (('messeji','message'),('sutoreji','storage'),('monita','monitor'),('raisensu','license'),('emaunto','eマウント'),('cdoraibu','Cドライブ')):
+    # Expanded phonetic readings (message, storage, monitor, license) and general mixed words (eマウント, Cドライブ, F値/f値).
+    for spelling,expected in (('messeji','message'),('sutoreji','storage'),('monita','monitor'),('raisensu','license'),('emaunnto','eマウント'),('cdoraibu','Cドライブ'),('efuchi','F値')):
         adb('logcat','-c')
         fresh()
         type_word(spelling)
         for _ in range(24):
             if expected+'-both-lists' in events(): break
             time.sleep(.5)
-        assert expected+'-both-lists' in events(), (spelling,expected,field().get('text'),events()[-1300:])
+        log=events()
+        assert expected+'-both-lists' in log, (spelling,expected,field().get('text'),log[-1300:])
+        if spelling=='emaunnto':
+            assert 'order-emaunto-ok' in log, ('eマウント must outrank amount and omit emaunnto',log[-1300:])
+        if spelling=='efuchi':
+            assert 'f値-both-lists' in log, ('f値 missing alongside F値',log[-1300:])
         print('PASS expanded/mixed '+expected,flush=True)
 
     # QWERTY long-press digits & decimal point (no double-tap replacement on 100) + transient 1-tap number bar.

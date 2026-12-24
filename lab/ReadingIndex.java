@@ -21,7 +21,7 @@ public final class ReadingIndex {
         }
         return lo;
     }
-    private void find(String key,String suffix,LinkedHashSet<String> result,int limit){
+    private void find(String key,String suffix,LinkedHashSet<String> result,int limit,int minCost,int maxCost){
         if(key.length()<3 || key.length()>24)return;
         String prefix=key+"\t";
         for(int i=lower(prefix), seen=0;i<rows.length && seen<16 && result.size()<limit;i++,seen++){
@@ -31,23 +31,35 @@ public final class ReadingIndex {
             if(end<0)continue;
             String word=row.substring(prefix.length(),end);
             if(!word.matches("[a-z]{3,24}"))continue;
-            if(!suffix.isEmpty() && (!row.substring(end+1).matches("[012]") || word.length()<4)) continue;
+            int cost;
+            try{cost=Integer.parseInt(row.substring(end+1));}catch(NumberFormatException e){continue;}
+            if(cost<minCost || cost>maxCost)continue;
+            if(!suffix.isEmpty() && (cost>2 || word.length()<4)) continue;
             result.add(Words.canonical(word)+suffix);
         }
     }
+    public List<String> suggestExact(String input){
+        return suggestRange(input,0,0);
+    }
+    public List<String> suggestWeak(String input){
+        return suggestRange(input,1,3);
+    }
     public List<String> suggest(String input){
+        return suggestRange(input,0,3);
+    }
+    private List<String> suggestRange(String input,int minCost,int maxCost){
         String normalized=Words.normalize(input);
         String reading=key(input);
         if(reading.isEmpty())return Collections.emptyList();
         LinkedHashSet<String> result=new LinkedHashSet<>();
-        find(reading,"",result,4);
+        find(reading,"",result,4,minCost,maxCost);
         // Common particles are allowed as a literal Japanese suffix of a complete reading.
         // Do not infer arbitrary Japanese morphology or replace the user's text.
         if(result.size()<4)for(String suffix:new String[]{"まで","から","です","の","を","に","が","は","で","と","へ"}){
             if(!normalized.endsWith(suffix))continue;
             String base=key(normalized.substring(0,normalized.length()-suffix.length()));
             if(base.length()<5)continue;
-            find(base,suffix,result,4);
+            find(base,suffix,result,4,minCost,maxCost);
             if(result.size()>=4)break;
         }
         return new ArrayList<>(result);

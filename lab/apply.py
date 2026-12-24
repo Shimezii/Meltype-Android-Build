@@ -27,7 +27,7 @@ def after(file, anchor, body):
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','ClipboardClassifier.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
+for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','ClipboardClassifier.java','RomajiShape.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -36,8 +36,8 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.14.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.14.0').replace('@string/title_activity_main','Sumire Lab 0.14.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.15.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.15.0').replace('@string/title_activity_main','Sumire Lab 0.15.0'))
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:enableOnBackInvokedCallback="true"
@@ -47,7 +47,7 @@ replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActi
 replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
 replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.14.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.15.0</string></resources>')
 
 # Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
 for obj, hw, fw in [
@@ -192,6 +192,9 @@ replace(ime,'''                        // 2. DBに保存されている最新の
                                         isSensitive
                                     )
                                     labGroups.autoAssign(saved.id, slot, saved.isPinned, isSensitive)
+                                    withContext(Dispatchers.Main.immediate) {
+                                        if (currentClipboardItems.isNotEmpty()) clipboardFloat?.updateItems(currentClipboardItems)
+                                    }
                                 }
                             }
                             cleanupExpiredClipboardItemsIfNeededNow()
@@ -456,10 +459,18 @@ if abi == 'x86_64':
     after(ime,'        currentCandidateStripContent = content','''
         val fixtureInput=inputString.value
         if(currentCandidateStripInput==fixtureInput){
-            for(word in listOf("outlook","netflix","manakana","Microsoft","Photoshop","streaming","Microsoftの","message","storage","monitor","license","eマウント","Cドライブ","Tシャツ")){
+            for(word in listOf("outlook","netflix","manakana","Microsoft","Photoshop","streaming","Microsoftの","message","storage","monitor","license","eマウント","Cドライブ","Tシャツ","F値","f値","B型","X線")){
                 val a=content is CandidateStripContent.Candidates && content.candidates.any { it.string.equals(word,ignoreCase=true) }
                 val b=fullContent is CandidateStripContent.Candidates && fullContent.candidates.any { it.string.equals(word,ignoreCase=true) }
                 if(a && b) android.util.Log.i("LabTestKey",word+"-both-lists")
+            }
+            if(fixtureInput=="えまうんと" && content is CandidateStripContent.Candidates){
+                val names=content.candidates.map { it.string }
+                val iMount=names.indexOf("eマウント")
+                val iAmount=names.indexOfFirst { it.equals("amount",ignoreCase=true) }
+                val hasRaw=names.any { it.equals("emaunnto",ignoreCase=true) }
+                if(iMount>=0 && (iAmount<0 || iMount<iAmount) && !hasRaw)
+                    android.util.Log.i("LabTestKey","order-emaunto-ok")
             }
             val hasStrip=content is CandidateStripContent.Candidates && content.candidates.any { it.sourceId==lab.sumire.NumberStrip.SOURCE_ID }
             if(hasStrip) android.util.Log.i("LabTestKey","numstrip-active "+fixtureInput)
