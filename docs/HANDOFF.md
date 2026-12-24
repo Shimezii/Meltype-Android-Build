@@ -2,8 +2,15 @@
 
 以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
 
+## 0.16.0 の追加作業（2026-12-24）
+- 最新成功版：0.16.0-lab / versionCode 1121、コードコミット `ba88ae0177b9fa61f8e0c75229be06292be221be`。詳細レポート：[docs/REPORT-0.16.0.md](REPORT-0.16.0.md)。
+- [Actions 51668006622](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51668006622) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.16.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/Sumire-Lab-0.16.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/SHA256SUMS.txt) / [Sumire-Lab-0.16.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/Sumire-Lab-0.16.0-REPORT.md)。実機は未確認。
+- パスワード欄の数字入力（Q〜P長押し・`123` 数字キーボード）を半角 ASCII 直接確定で安定化し、Lab 候補・1タップ数字列・学習・統計の遮断を維持（API 35 エミュレーター `inputType=0x81` で検証済み）。
+- フローティングクリップボードを上部横スクロールタブ（`すべて`＋4グループ件数表示）＋2列カードグリッド（余白・角丸12dp・最大3行省略・サムネイル・右上ピン/種別アイコン）へ刷新。
+- 最下段の地球儀キーを削除し、横幅を `、`・スペース・`。`・確定へ再配分（`あa` キー・`KeyUsage` 52キー互換を維持）。`BottomInsetPolicy` で `tappableElement` を保護しつつジェスチャーナビの余剰下端余白をキー行高さへ配分（Lab設定「下部余白を詰めてキーを拡大」「下部余白（dp）」0〜24dp、デフォルト8dp）。
+
 ## 0.15.0 の追加作業（2026-12-24）
-- 最新成功版：0.15.0-lab / versionCode 1112、コードコミット `c33eeb022d78e333e6bff37cc24b5b4466b441a2`。詳細レポート：[docs/REPORT-0.15.0.md](REPORT-0.15.0.md)。
+- 0.15.0-lab / versionCode 1112、コードコミット `c33eeb022d78e333e6bff37cc24b5b4466b441a2`。詳細レポート：[docs/REPORT-0.15.0.md](REPORT-0.15.0.md)。
 - [Actions 51652661691](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51652661691) の全ジョブ成功。[署名済みARM64 APK](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.15.0-1112/Sumire-Lab-0.15.0.apk)。実機は未確認。
 - `lab/RomajiShape.java` を導入し、辞書検索前にローマ字音節規則で `NON_ROMAJI`（`v0.14`, `F1.4`, `a@b`, `ssd`, `gmail` 等）と `ROMAJI`（`emaunnto`, `manakana` 等）を判定。`ReadingIndex` を cost 0（`suggestExact`）と cost 1〜3（`suggestWeak`）に分離し、`えまうんと` で `eマウント`/`Eマウント` > `amount`、`emaunnto` 非表示を実現。Lab設定「生打鍵のローマ字候補を表示」（`rawRomajiLiteral`）を追加。
 - `lab/MixedWords.java` に 1〜2 文字の一般漢字接尾辞（`F値`/`f値`, `B型`, `X線`, `Y軸`, `P値` 等、上流候補抽出＋一般接尾辞表）を追加し、誤爆抑止を維持。

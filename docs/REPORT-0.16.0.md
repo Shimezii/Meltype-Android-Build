@@ -47,7 +47,20 @@
   - パスワード欄（`inputType=0x81`）で `EditorPolicy.OFF`、Q〜P 長押し（`1`, `0`）および `123` 数字キーボード（`1`, `2`）による 4 文字入力を確認し、生打鍵トレース・1タップ数字列の流出ゼロを確認。
   - 地球儀キー（`QWERTYKeySwitchDefaultLayout`）非表示、`あa`・`123` 維持、既存回帰（日英候補・制限付き欄・`emaunnto` 順位・`efuchi` `F値`/`f値`・長押し `100`/`100.5`・個人学習復元・52キー統計・設定画面の新設 2 項目）すべて PASS。
 
-## 4. 実機で未確認の項目
+## 4. GitHub Actions・エミュレーター検証・Release 公開結果
+- **バージョン / versionCode / コミット**: `0.16.0-lab` / `1121` / `ba88ae0177b9fa61f8e0c75229be06292be221be`
+- **Actions 実行**: [Run 51668006622](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51668006622)（全ジョブ成功）
+  - `signing-ready`: ✓（4s）
+  - `build (arm64-v8a)`: ✓（14m38s）
+  - `build (x86_64)`: ✓（37m42s、API 35 エミュレーター検証含む。3ボタンナビ環境での `tappableElement` 保護・パスワード欄数字入力・地球儀キー非表示・既存回帰すべて PASS）
+  - `publish`: ✓（25s、既存永続鍵 `SUMIRE_SIGNING_KEY` 署名・証明書 SHA-256 照合）
+  - `direct-apk`: ✓（42s、APK・`SHA256SUMS.txt`・`Sumire-Lab-0.16.0-REPORT.md` の 3 ファイルを公開し、APK と REPORT.md の再取得バイト一致 `cmp` を確認済み）
+- **公開 Release**: [sumire-lab-0.16.0-1121](https://github.com/Shimezii/Meltype-Android-Build/releases/tag/sumire-lab-0.16.0-1121)
+  1. **署名済み ARM64 APK**: [Sumire-Lab-0.16.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/Sumire-Lab-0.16.0.apk)
+  2. **チェックサム**: [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/SHA256SUMS.txt)
+  3. **作業報告 Markdown**: [Sumire-Lab-0.16.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/Sumire-Lab-0.16.0-REPORT.md)
+
+## 5. 実機で未確認の項目
 - **Android 16 実機（POCO F9 Ultra 等）での下端余白（デフォルト `8dp`）とシステムジェスチャー（ホームスワイプ・アプリ切替スワイプ）の干渉有無**
 - 実機での 0.15.0 からの上書き更新および既存設定・学習データ・クリップボード履歴の引き継ぎ
 - 実機でのフローティングクリップボード 2 列グリッド＋上部タブのスクロール・長押しメニュー・画像サムネイル・`EXTRA_IS_SENSITIVE` 除外の体感
