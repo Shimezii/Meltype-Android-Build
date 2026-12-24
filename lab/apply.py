@@ -207,7 +207,7 @@ pw_old = '''            in passwordTypes -> {
                 }
             }'''
 pw_new = '''            in passwordTypes -> {
-                val safeChar = charToSend.toHankaku()
+                val safeChar = if (charToSend in '\\uFF01'..'\\uFF5E') (charToSend.code - 0xFEE0).toChar() else charToSend
                 if (showCandidateInPasswordPreference == true) {
                     if (safeChar in ' '..'~') {
                         if (currentInputConnection?.commitText(safeChar.toString(), 1) != true) sendKeyChar(safeChar)
@@ -234,7 +234,8 @@ replace(q,'            delay(longPressTimeout)','''            val labPrefs = co
 # in password fields always route directly to handleTap with half-width ASCII.
 replace(ime,'''                            if (currentInputModeForSession == InputMode.ModeJapanese) {
                                 if (inputForAppend.isNotEmpty()) {''','''                            if (currentInputType.isPassword() && tap != null) {
-                                handleTap(tap.toHankaku(), "", sb, mainView)
+                                val safeTap = if (tap in '\\uFF01'..'\\uFF5E') (tap.code - 0xFEE0).toChar() else tap
+                                handleTap(safeTap, "", sb, mainView)
                             } else if (currentInputModeForSession == InputMode.ModeJapanese) {
                                 if (variations == null && tap != null && lab.sumire.NumberStrip.isNumericVariationChar(tap) &&
                                     getSharedPreferences("lab01", 0).getBoolean("enabled", true)) {
