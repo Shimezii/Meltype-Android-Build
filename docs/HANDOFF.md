@@ -2,6 +2,13 @@
 
 以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
 
+## 0.17.0 の追加作業（2026-12-26）
+- 最新成功版：0.17.0-lab / versionCode 1130、コードコミット `8053b98fed90141f2f87df235590879ad9520b3c`。詳細レポート：[docs/REPORT-0.17.0.md](REPORT-0.17.0.md)。
+- [Actions 51884785752](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51884785752) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.17.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/Sumire-Lab-0.17.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/SHA256SUMS.txt) / [Sumire-Lab-0.17.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/Sumire-Lab-0.17.0-REPORT.md)。実機は未確認。
+- 「詳細設定」廃止・スミレ本体設定（`MainActivity`）へ完全統合：`LabSettingsBinder.kt` / `LabStatsFragment.kt` / `LabSettingsMigration.java` で Lab 7 カテゴリをスミレ本体単一画面へ統合し、重複 UI（AI方式・サイズ上書き等）を削除。起動時に旧 `size`/`height`/`width` を上流 `keyboard_height`/`keyboard_width` へ自動移行。`SettingHomeFragment` に `入力方法を切り替える` と `ここで入力を試す` を配置。
+- 数字キー常時表示に伴う整理：`NumberStrip.DEFAULT_ENABLED = false`（既定 OFF、手動 ON 可）、`qpLongPressDigits` トグル追加（`。`/`.`・`、`/`,` 維持）、`BottomInsetPolicy.effectiveKeyboardHeightPx` で 5 行表示時の下限高さ（`220dp`）を保護。
+- キーボード内蔵クリップボード UI 統一：`:core` へ共通ヘルパー `ClipboardOrganizer.kt` を配置し、`CustomSymbolKeyboardView` / `ClipboardAdapter` と `FloatingClipboardView` を同一の上部横スクロールタブ＋2列カード＋ピン留め/種別バッジ＋グループ分類メニューへ統一。
+
 ## 0.16.0 の追加作業（2026-12-24）
 - 最新成功版：0.16.0-lab / versionCode 1121、コードコミット `ba88ae0177b9fa61f8e0c75229be06292be221be`。詳細レポート：[docs/REPORT-0.16.0.md](REPORT-0.16.0.md)。
 - [Actions 51668006622](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51668006622) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.16.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/Sumire-Lab-0.16.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/SHA256SUMS.txt) / [Sumire-Lab-0.16.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.16.0-1121/Sumire-Lab-0.16.0-REPORT.md)。実機は未確認。

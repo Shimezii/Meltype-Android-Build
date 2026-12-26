@@ -58,7 +58,18 @@
 - **エミュレーター検証（API 35 x86_64）**:
   - 統合後の単一設定画面（`MainActivity`）起動・旧 `LabActivity` リダイレクト・旧設定キー移行・ホーム画面に「詳細設定」が存在しないこと・`入力方法を切り替える`／`ここで入力を試す`・全カテゴリ到達・トグル永続化・重複 `サイズを上書き` 非表示・52キー統計展開を確認。
   - 1タップ数字列の既定 OFF、`100`/`100.5` 長押し、パスワード欄（`inputType=0x81`）の数字入力と保護（流出ゼロ）、地球儀キー非表示・`あa` キー維持、既存回帰すべて PASS。
-- **GitHub Actions / Release**: （CI 完了後に確定メタデータを追記）
+- **GitHub Actions / Release**:
+  - **バージョン / versionCode / コミット**: `0.17.0-lab` / `1130` / `8053b98fed90141f2f87df235590879ad9520b3c`
+  - **Actions 実行**: [Run 51884785752](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51884785752)（全ジョブ成功）
+    - `signing-ready`: ✓（2s）
+    - `build (arm64-v8a)`: ✓（18m2s）
+    - `build (x86_64)`: ✓（39m26s、API 35 エミュレーター検証含む）
+    - `publish`: ✓（20s、既存永続鍵 `SUMIRE_SIGNING_KEY` 署名・証明書 SHA-256 照合）
+    - `direct-apk`: ✓（33s、APK・`SHA256SUMS.txt`・`Sumire-Lab-0.17.0-REPORT.md` の 3 ファイルを公開し、非空チェックおよび再取得バイト一致 `cmp` を確認済み）
+  - **公開 Release**: [sumire-lab-0.17.0-1130](https://github.com/Shimezii/Meltype-Android-Build/releases/tag/sumire-lab-0.17.0-1130)
+    1. **署名済み ARM64 APK**: [Sumire-Lab-0.17.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/Sumire-Lab-0.17.0.apk)（237,438,083 bytes）
+    2. **チェックサム**: [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/SHA256SUMS.txt)（88 bytes）
+    3. **作業報告 Markdown**: [Sumire-Lab-0.17.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/Sumire-Lab-0.17.0-REPORT.md)（10,235 bytes）
 
 ## 7. 実機で未確認の項目
 - 実機（Android 16 / POCO F9 Ultra 等）での `0.16.0` からの上書き更新と既存設定（特に `size=true` 利用時のサイズ移行）・学習データ・クリップボード履歴の引き継ぎ
