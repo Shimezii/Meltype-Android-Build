@@ -8,7 +8,7 @@ public final class BottomInsetPolicy {
     public static final int DEFAULT_GAP_DP = 8;
     public static final int MIN_GAP_DP = 0;
     public static final int MAX_GAP_DP = 24;
-    public static final int MIN_ROW_HEIGHT_DP = 44;
+    public static final int MIN_ROW_HEIGHT_DP = 34;
 
     private BottomInsetPolicy() {}
 

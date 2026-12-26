@@ -88,15 +88,18 @@ print(adb("shell", "am", "start", "-W", "-n", main_act), flush=True)
 time.sleep(4)
 find(CAT_THEME, scroll=True)
 
-# Check migrated SharedPreferences
+# Check migrated SharedPreferences (real upstream QWERTY + Romaji independent keys)
 lab_xml = adb("exec-out", "run-as", pkg, "cat", "shared_prefs/lab01.xml")
 up_xml = adb("exec-out", "run-as", pkg, "cat", f"shared_prefs/{pkg}_preferences.xml")
 assert 'name="migrated_v17" value="true"' in lab_xml, lab_xml
+assert 'name="migrated_v18" value="true"' in lab_xml, lab_xml
 assert 'name="size" value="false"' in lab_xml, lab_xml
 assert 'めあ=me@example.com' in lab_xml, lab_xml
-assert 'name="keyboard_height" value="300"' in up_xml, up_xml
-assert 'name="keyboard_width" value="95"' in up_xml, up_xml
-print("PASS legacy Lab settings migrated to unified Sumire preferences", flush=True)
+assert 'name="qwerty_keyboard_height_preference" value="300"' in up_xml, up_xml
+assert 'name="independent_keyboard_size_romaji_portrait_height" value="300"' in up_xml, up_xml
+assert 'name="qwerty_keyboard_width_preference" value="95"' in up_xml, up_xml
+assert 'name="independent_keyboard_size_romaji_portrait_width" value="95"' in up_xml, up_xml
+print("PASS legacy Lab settings migrated to real upstream QWERTY/Romaji keys", flush=True)
 
 # 2. Verify cold relaunch AND legacy LabActivity redirect both land on unified MainActivity with no "詳細設定".
 adb("shell", "am", "force-stop", pkg)
@@ -142,8 +145,9 @@ tap(CAT_DICT, scroll=True)
 find("短縮入力を編集")
 back_to_home()
 
-# 7. Verify クリップボード / Clipboard (integrated Lab auto-organize + group names)
+# 7. Verify クリップボード / Clipboard (integrated Lab history toggle + auto-organize + group names)
 tap(CAT_CLIP, scroll=True)
+find("クリップボード履歴を有効にする")
 find("クリップボードを自動整理")
 find("グループ名を編集")
 back_to_home()
@@ -155,4 +159,36 @@ tap("すべてのキーを表示（52）", scroll=True)
 find("上位10キーだけ表示", scroll=True)
 back_to_home()
 
-print("PASS unified Sumire 0.17.0 settings, migration, toggles, and 52-key statistics", flush=True)
+# 9. Measure actual rendered keyboard height when changing upstream height preference (190dp vs 320dp)
+def measure_height_dp(target_dp):
+    adb("shell", "am", "force-stop", pkg)
+    xml = (
+        f'<map>'
+        f'<int name="qwerty_keyboard_height_preference" value="{target_dp}" />'
+        f'<int name="independent_keyboard_size_romaji_portrait_height" value="{target_dp}" />'
+        f'<boolean name="independent_keyboard_size_v2_migrated" value="true" />'
+        f'</map>'
+    )
+    subprocess.run(["adb", "shell", f"run-as {pkg} sh -c 'cat >shared_prefs/{pkg}_preferences.xml'"], input=xml, text=True, check=True)
+    adb("logcat", "-c")
+    adb("shell", "am", "start", "-W", "-n", "lab.editor/.Typing")
+    time.sleep(2.5)
+    t = tree()
+    field = next((n for n in t.iter() if n.get("content-desc") == "Lab input" or n.get("class") == "android.widget.EditText"), None)
+    if field is not None:
+        x, y, r, b = map(int, re.findall(r"\d+", field.get("bounds", "")))
+        adb("shell", "input", "tap", str((x + r) // 2), str((y + b) // 2))
+    time.sleep(3.5)
+    log = adb("logcat", "-d", "-s", "LabTestKey:I", "-v", "raw")
+    hits = re.findall(r"lab-qwerty-height (\d+) base=(\d+) adj=(\d+)", log)
+    assert hits, f"No lab-qwerty-height logged for {target_dp}dp: {log[-800:]}"
+    h_px, base_px, adj_px = map(int, hits[-1])
+    print(f"Measured height for {target_dp}dp: heightPx={h_px} basePx={base_px} adjPx={adj_px}", flush=True)
+    return h_px
+
+h_low = measure_height_dp(190)
+h_high = measure_height_dp(320)
+assert h_high > h_low + 150, f"Keyboard height did not change enough: low={h_low}px high={h_high}px"
+print(f"PASS real keyboard height change: 190dp={h_low}px -> 320dp={h_high}px (delta={h_high - h_low}px)", flush=True)
+
+print("PASS unified Sumire 0.18.0 settings, migration, toggles, height change, and 52-key statistics", flush=True)

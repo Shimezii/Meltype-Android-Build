@@ -277,12 +277,12 @@ public class Checks {
         assert MixedWords.suggest("えふの","efuno",java.util.List.of("えふの"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("しーを","si-wo",java.util.List.of("しーを"),miniLoan::contains).isEmpty();
 
-        // 0.17.0: NumberStrip defaults to OFF, BottomInsetPolicy protects 5-row number bar height,
-        // and LabSettingsMigration migrates legacy size override once without resetting other settings.
+        // 0.17.0 / 0.18.0: NumberStrip defaults to OFF, BottomInsetPolicy protects 5-row height (34dp/row = 170dp),
+        // and LabSettingsMigration writes real upstream QWERTY/Romaji keys + recovers stranded 0.17.0 keys.
         assert !NumberStrip.DEFAULT_ENABLED;
-        assert BottomInsetPolicy.minKeyboardHeightPx(false, 2.625f) == Math.round(4 * 44 * 2.625f);
-        assert BottomInsetPolicy.minKeyboardHeightPx(true, 2.625f) == Math.round(5 * 44 * 2.625f);
-        assert BottomInsetPolicy.effectiveKeyboardHeightPx(480, 0, true, 2.625f) == BottomInsetPolicy.minKeyboardHeightPx(true, 2.625f);
+        assert BottomInsetPolicy.minKeyboardHeightPx(false, 2.625f) == Math.round(4 * 34 * 2.625f);
+        assert BottomInsetPolicy.minKeyboardHeightPx(true, 2.625f) == Math.round(5 * 34 * 2.625f);
+        assert BottomInsetPolicy.effectiveKeyboardHeightPx(300, 0, true, 2.625f) == BottomInsetPolicy.minKeyboardHeightPx(true, 2.625f);
         assert BottomInsetPolicy.effectiveKeyboardHeightPx(700, 42, true, 2.625f) == 742;
         java.util.Map<String, Object> labMap = new java.util.HashMap<>();
         java.util.Map<String, Object> upMap = new java.util.HashMap<>();
@@ -291,15 +291,29 @@ public class Checks {
         labMap.put("width", 92);
         labMap.put("codes", "めあ=me@example.com");
         assert LabSettingsMigration.migrate(LabSettingsMigration.mapStore(labMap), LabSettingsMigration.mapStore(upMap));
-        assert Integer.valueOf(310).equals(upMap.get("keyboard_height"));
-        assert Integer.valueOf(92).equals(upMap.get("keyboard_width"));
+        assert Integer.valueOf(310).equals(upMap.get(LabSettingsMigration.KEY_QWERTY_HEIGHT));
+        assert Integer.valueOf(310).equals(upMap.get(LabSettingsMigration.KEY_ROMAJI_PORTRAIT_HEIGHT));
+        assert Integer.valueOf(92).equals(upMap.get(LabSettingsMigration.KEY_QWERTY_WIDTH));
+        assert Integer.valueOf(92).equals(upMap.get(LabSettingsMigration.KEY_ROMAJI_PORTRAIT_WIDTH));
         assert Boolean.FALSE.equals(labMap.get("size"));
         assert Boolean.TRUE.equals(labMap.get(LabSettingsMigration.MIGRATED_KEY));
+        assert Boolean.TRUE.equals(labMap.get(LabSettingsMigration.MIGRATED_V18_KEY));
         assert "めあ=me@example.com".equals(labMap.get("codes"));
         // Idempotent on second run.
-        upMap.put("keyboard_height", 260);
+        upMap.put(LabSettingsMigration.KEY_QWERTY_HEIGHT, 260);
         assert !LabSettingsMigration.migrate(LabSettingsMigration.mapStore(labMap), LabSettingsMigration.mapStore(upMap));
-        assert Integer.valueOf(260).equals(upMap.get("keyboard_height"));
+        assert Integer.valueOf(260).equals(upMap.get(LabSettingsMigration.KEY_QWERTY_HEIGHT));
+        // 0.18.0 recovery from stranded 0.17.0 keys ("keyboard_height"/"keyboard_width").
+        java.util.Map<String, Object> lab17 = new java.util.HashMap<>();
+        java.util.Map<String, Object> up17 = new java.util.HashMap<>();
+        lab17.put(LabSettingsMigration.MIGRATED_KEY, true);
+        up17.put("keyboard_height", 295);
+        up17.put("keyboard_width", 88);
+        assert LabSettingsMigration.migrate(LabSettingsMigration.mapStore(lab17), LabSettingsMigration.mapStore(up17));
+        assert Integer.valueOf(295).equals(up17.get(LabSettingsMigration.KEY_QWERTY_HEIGHT));
+        assert Integer.valueOf(295).equals(up17.get(LabSettingsMigration.KEY_ROMAJI_PORTRAIT_HEIGHT));
+        assert Integer.valueOf(88).equals(up17.get(LabSettingsMigration.KEY_QWERTY_WIDTH));
+        assert Integer.valueOf(88).equals(up17.get(LabSettingsMigration.KEY_ROMAJI_PORTRAIT_WIDTH));
 
         if(args.length>0){
             ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));

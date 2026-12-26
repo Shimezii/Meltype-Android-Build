@@ -5,16 +5,25 @@ import java.util.Map;
 
 /**
  * One-time, idempotent migration from legacy Lab-only preference keys (0.16.0 and earlier)
- * into the unified Sumire settings model introduced in 0.17.0.
+ * and 0.17.0 stranded keys ("keyboard_height"/"keyboard_width") into the real upstream
+ * Sumire preference keys:
+ *   - qwerty_keyboard_height_preference / qwerty_keyboard_width_preference
+ *   - independent_keyboard_size_romaji_portrait_height / independent_keyboard_size_romaji_portrait_width
  *
  * Keeps all user data, learning, 52-key statistics, clipboard group names, and custom shortcuts intact.
  */
 public final class LabSettingsMigration {
     public static final String MIGRATED_KEY = "migrated_v17";
-    public static final int UPSTREAM_MIN_HEIGHT_DP = 180;
-    public static final int UPSTREAM_MAX_HEIGHT_DP = 380;
-    public static final int UPSTREAM_MIN_WIDTH_PCT = 75;
+    public static final String MIGRATED_V18_KEY = "migrated_v18";
+    public static final int UPSTREAM_MIN_HEIGHT_DP = 100;
+    public static final int UPSTREAM_MAX_HEIGHT_DP = 420;
+    public static final int UPSTREAM_MIN_WIDTH_PCT = 32;
     public static final int UPSTREAM_MAX_WIDTH_PCT = 100;
+
+    public static final String KEY_QWERTY_HEIGHT = "qwerty_keyboard_height_preference";
+    public static final String KEY_QWERTY_WIDTH = "qwerty_keyboard_width_preference";
+    public static final String KEY_ROMAJI_PORTRAIT_HEIGHT = "independent_keyboard_size_romaji_portrait_height";
+    public static final String KEY_ROMAJI_PORTRAIT_WIDTH = "independent_keyboard_size_romaji_portrait_width";
 
     private LabSettingsMigration() {}
 
@@ -28,34 +37,49 @@ public final class LabSettingsMigration {
 
     /**
      * Migrates overlapping legacy keys from {@code lab} ("lab01") into {@code upstream}
-     * (default SharedPreferences) once. Safe to call multiple times.
+     * (default SharedPreferences) once, and recovers stranded 0.17.0 keys in {@code migrated_v18}.
      *
-     * @return true if migration ran on this call, false if already migrated.
+     * @return true if any migration step ran on this call, false if already migrated.
      */
     public static boolean migrate(Store lab, Store upstream) {
-        if (lab.getBoolean(MIGRATED_KEY, false)) return false;
+        boolean changed = false;
 
-        // 1. Legacy Lab keyboard size override ("size", "height", "width") ->
-        //    upstream master keys ("keyboard_height", "keyboard_width").
-        if (lab.getBoolean("size", false)) {
-            if (lab.contains("height")) {
-                int h = clamp(lab.getInt("height", 280), UPSTREAM_MIN_HEIGHT_DP, UPSTREAM_MAX_HEIGHT_DP);
-                upstream.putInt("keyboard_height", h);
+        if (!lab.getBoolean(MIGRATED_KEY, false)) {
+            if (lab.getBoolean("size", false)) {
+                if (lab.contains("height")) {
+                    int h = clamp(lab.getInt("height", 280), UPSTREAM_MIN_HEIGHT_DP, UPSTREAM_MAX_HEIGHT_DP);
+                    upstream.putInt(KEY_QWERTY_HEIGHT, h);
+                    upstream.putInt(KEY_ROMAJI_PORTRAIT_HEIGHT, h);
+                }
+                if (lab.contains("width")) {
+                    int w = clamp(lab.getInt("width", 100), UPSTREAM_MIN_WIDTH_PCT, UPSTREAM_MAX_WIDTH_PCT);
+                    upstream.putInt(KEY_QWERTY_WIDTH, w);
+                    upstream.putInt(KEY_ROMAJI_PORTRAIT_WIDTH, w);
+                }
+                lab.putBoolean("size", false);
             }
-            if (lab.contains("width")) {
-                int w = clamp(lab.getInt("width", 100), UPSTREAM_MIN_WIDTH_PCT, UPSTREAM_MAX_WIDTH_PCT);
-                upstream.putInt("keyboard_width", w);
-            }
-            // Clear the legacy override flag so upstream size is the single source of truth.
-            lab.putBoolean("size", false);
+            lab.putBoolean(MIGRATED_KEY, true);
+            changed = true;
         }
 
-        // 2. Number strip default changed from true -> false in 0.17.0.
-        //    Existing users who explicitly wrote "numStrip" keep their saved choice;
-        //    users who never set it inherit the new default (false) automatically.
+        // 0.18.0 recovery: 0.17.0 wrote to unused "keyboard_height"/"keyboard_width" instead of
+        // qwerty_keyboard_*_preference and independent_keyboard_size_romaji_portrait_*.
+        if (!lab.getBoolean(MIGRATED_V18_KEY, false)) {
+            if (upstream.contains("keyboard_height")) {
+                int h = clamp(upstream.getInt("keyboard_height", 220), UPSTREAM_MIN_HEIGHT_DP, UPSTREAM_MAX_HEIGHT_DP);
+                upstream.putInt(KEY_QWERTY_HEIGHT, h);
+                upstream.putInt(KEY_ROMAJI_PORTRAIT_HEIGHT, h);
+            }
+            if (upstream.contains("keyboard_width")) {
+                int w = clamp(upstream.getInt("keyboard_width", 100), UPSTREAM_MIN_WIDTH_PCT, UPSTREAM_MAX_WIDTH_PCT);
+                upstream.putInt(KEY_QWERTY_WIDTH, w);
+                upstream.putInt(KEY_ROMAJI_PORTRAIT_WIDTH, w);
+            }
+            lab.putBoolean(MIGRATED_V18_KEY, true);
+            changed = true;
+        }
 
-        lab.putBoolean(MIGRATED_KEY, true);
-        return true;
+        return changed;
     }
 
     /** Utility adapter for unit tests using plain Maps. */

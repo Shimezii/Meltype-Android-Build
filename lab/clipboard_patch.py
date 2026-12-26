@@ -324,10 +324,14 @@ def apply(file: Path):
 
 
 def apply_builtin(root: Path):
-    """Patch built-in symbol_keyboard clipboard UI to share the exact same tabs, 2-column cards, badges, and group menu."""
+    """Patch built-in symbol_keyboard clipboard UI:
+    - Single compact 36dp top bar: fixed left ← back button + scrollable group tabs (with counts).
+    - Hide upstream top clipboard toggle row (category_tab_layout) and bottom_bar in CLIPBOARD mode.
+    - Compress section header and card margins/padding so 3+ rows of cards fit cleanly.
+    """
     sym = root / 'symbol_keyboard/src/main'
 
-    # 1. Add scrollable group tab bar to both portrait and landscape symbol_keyboard_main_layout.xml
+    # 1. Replace top clipboard bar layout in both portrait and landscape symbol_keyboard_main_layout.xml
     for rel in ['res/layout/symbol_keyboard_main_layout.xml', 'res/layout-land/symbol_keyboard_main_layout.xml']:
         layout = sym / rel
         _replace(
@@ -342,28 +346,46 @@ def apply_builtin(root: Path):
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/category_tab_layout" />''',
-            '''    <HorizontalScrollView
-        android:id="@+id/clipboard_group_tab_scroll"
+            '''    <LinearLayout
+        android:id="@+id/clipboard_group_bar"
         android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:clipToPadding="false"
-        android:paddingStart="6dp"
-        android:paddingTop="2dp"
-        android:paddingEnd="6dp"
-        android:paddingBottom="4dp"
-        android:scrollbars="none"
+        android:layout_height="36dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/category_tab_layout">
 
-        <LinearLayout
-            android:id="@+id/clipboard_group_tab_row"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal" />
-    </HorizontalScrollView>
+        <TextView
+            android:id="@+id/clipboard_back_button"
+            android:layout_width="34dp"
+            android:layout_height="30dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="戻る"
+            android:gravity="center"
+            android:text="←"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+
+        <HorizontalScrollView
+            android:id="@+id/clipboard_group_tab_scroll"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clipToPadding="false"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/clipboard_group_tab_row"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+    </LinearLayout>
 
     <!-- 中央の RecyclerView を左右ボタンの間に挟む -->
     <androidx.recyclerview.widget.RecyclerView
@@ -374,23 +396,37 @@ def apply_builtin(root: Path):
         app:layout_constraintBottom_toTopOf="@id/bottom_bar"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/clipboard_group_tab_scroll" />''',
+        app:layout_constraintTop_toBottomOf="@id/clipboard_group_bar" />''',
         )
 
-    # 2. Upgrade clipboard_item_view.xml to unified 2-column card with top-right badge, 3-line ellipsize, and 72dp thumbnail
+    # 2. Compress clipboard_section_header.xml for maximum card rows
+    (sym / 'res/layout/clipboard_section_header.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.textview.MaterialTextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/clipboard_header_text"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:paddingHorizontal="8dp"
+    android:paddingTop="3dp"
+    android:paddingBottom="1dp"
+    android:textColor="?attr/colorOnSurfaceVariant"
+    android:textSize="11sp"
+    android:textStyle="bold" />
+''')
+
+    # 3. Compact 2-column clipboard_item_view.xml (margin 2dp, padding 8x4dp, cornerRadius 10dp, minHeight 50dp)
     (sym / 'res/layout/clipboard_item_view.xml').write_text('''<?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="4dp">
+    android:layout_margin="2dp">
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/clipboard_text_card_view"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="68dp"
-        app:cardCornerRadius="12dp"
+        android:minHeight="50dp"
+        app:cardCornerRadius="10dp"
         app:cardElevation="0dp"
         app:strokeWidth="0dp">
 
@@ -398,10 +434,10 @@ def apply_builtin(root: Path):
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="10dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="10dp"
-            android:paddingBottom="8dp">
+            android:paddingStart="8dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="4dp">
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/clipboard_badge_text"
@@ -409,7 +445,7 @@ def apply_builtin(root: Path):
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:maxLines="1"
-                android:textSize="11sp" />
+                android:textSize="10sp" />
 
             <com.google.android.material.textview.MaterialTextView
                 android:id="@+id/clipboard_text_view"
@@ -420,13 +456,13 @@ def apply_builtin(root: Path):
                 android:maxLines="3"
                 android:textAlignment="viewStart"
                 android:textColor="?attr/colorOnSurface"
-                android:textSize="13.5sp" />
+                android:textSize="12.5sp" />
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/clipboard_image_view"
                 android:layout_width="match_parent"
-                android:layout_height="72dp"
-                android:layout_marginTop="4dp"
+                android:layout_height="56dp"
+                android:layout_marginTop="2dp"
                 android:scaleType="fitCenter"
                 android:visibility="gone"
                 app:shapeAppearanceOverlay="@style/ShapeAppearance.Material3.Corner.Medium" />
@@ -438,7 +474,7 @@ def apply_builtin(root: Path):
 </FrameLayout>
 ''')
 
-    # 3. Patch ClipboardAdapter.kt to use ClipboardOrganizer badges, theme colors, and group assignment submenu
+    # 4. Patch ClipboardAdapter.kt to use ClipboardOrganizer badges, theme colors, and group assignment submenu
     adapter_file = sym / 'java/com/kazumaproject/symbol_keyboard/ClipboardAdapter.kt'
     _replace(
         adapter_file,
@@ -642,14 +678,18 @@ def apply_builtin(root: Path):
     }''',
     )
 
-    # 4. Patch CustomSymbolKeyboardView.kt to show shared group tabs, counts, and organized 2-column grid
+    # 5. Patch CustomSymbolKeyboardView.kt:
+    #    - hide category_tab_layout (top toggle row) and bottom_bar in CLIPBOARD mode
+    #    - wire clipboard_back_button (←) on left of single compact tab row
     sym_view = sym / 'java/com/kazumaproject/symbol_keyboard/CustomSymbolKeyboardView.kt'
     _replace(
         sym_view,
         '    private val categoryTab: TabLayout\n    private val modeTab: TabLayout\n    private val recycler: RecyclerView',
         '''    private val categoryTab: TabLayout
-    private val clipboardGroupTabScroll: android.widget.HorizontalScrollView
+    private val clipboardGroupBar: LinearLayout
+    private val clipboardBackButton: TextView
     private val clipboardGroupTabRow: LinearLayout
+    private val bottomBarView: LinearLayout
     private val modeTab: TabLayout
     private val recycler: RecyclerView
     private val clipboardGroups = lab.sumire.ClipboardGroups(context)
@@ -659,9 +699,14 @@ def apply_builtin(root: Path):
         sym_view,
         '        categoryTab = findViewById(R.id.category_tab_layout)\n        modeTab = findViewById(R.id.mode_tab_layout)',
         '''        categoryTab = findViewById(R.id.category_tab_layout)
-        clipboardGroupTabScroll = findViewById(R.id.clipboard_group_tab_scroll)
+        clipboardGroupBar = findViewById(R.id.clipboard_group_bar)
+        clipboardBackButton = findViewById(R.id.clipboard_back_button)
         clipboardGroupTabRow = findViewById(R.id.clipboard_group_tab_row)
-        modeTab = findViewById(R.id.mode_tab_layout)''',
+        bottomBarView = findViewById(R.id.bottom_bar)
+        modeTab = findViewById(R.id.mode_tab_layout)
+        clipboardBackButton.setOnClickListener {
+            returnListener?.onClick()
+        }''',
     )
     _replace(
         sym_view,
@@ -688,6 +733,11 @@ def apply_builtin(root: Path):
             cardBg = themeKeyBackgroundColor,
             textColor = iconColor,
         )
+        clipboardBackButton.setTextColor(iconColor)
+        clipboardBackButton.background = GradientDrawable().apply {
+            cornerRadius = dpToPx(8).toFloat()
+            setColor(themeKeyBackgroundColor)
+        }
         if (currentMode == SymbolMode.CLIPBOARD) {
             buildCategoryTabs()
             updateSymbolsForCategory(0)
@@ -713,18 +763,23 @@ def apply_builtin(root: Path):
     }''',
         '''    private fun rebuildClipboardGroupTabs(tabs: List<lab.sumire.ClipboardOrganizer.TabSpec>) {
         clipboardGroupTabRow.removeAllViews()
+        clipboardBackButton.setTextColor(themeIconColor)
+        clipboardBackButton.background = GradientDrawable().apply {
+            cornerRadius = dpToPx(8).toFloat()
+            setColor(themeKeyBackgroundColor)
+        }
         val activeInk = if (ColorUtils.calculateLuminance(themeSelectedIconColor) > 0.5) Color.BLACK else Color.WHITE
         tabs.forEach { tab ->
             val active = selectedClipboardTab == tab.slot
             val chip = TextView(context).apply {
                 text = tab.label
-                textSize = 12f
+                textSize = 11f
                 isFocusable = false
                 setSingleLine(true)
-                setPadding(dpToPx(10), dpToPx(6), dpToPx(10), dpToPx(6))
+                setPadding(dpToPx(8), dpToPx(4), dpToPx(8), dpToPx(4))
                 setTextColor(if (active) activeInk else themeIconColor)
                 background = GradientDrawable().apply {
-                    cornerRadius = dpToPx(12).toFloat()
+                    cornerRadius = dpToPx(10).toFloat()
                     setColor(if (active) themeSelectedIconColor else themeKeyBackgroundColor)
                 }
                 KeyboardFontApplicator.apply(this, keyboardFontSnapshot)
@@ -738,7 +793,7 @@ def apply_builtin(root: Path):
             clipboardGroupTabRow.addView(
                 chip,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    setMargins(dpToPx(3), 0, dpToPx(3), 0)
+                    setMargins(dpToPx(2), 0, dpToPx(2), 0)
                 },
             )
         }
@@ -766,8 +821,10 @@ def apply_builtin(root: Path):
         '''                when (currentMode) {
                     SymbolMode.CLIPBOARD -> {
                         recycler.adapter = clipboardAdapter''',
-        '''                clipboardGroupTabScroll.visibility =
-                    if (currentMode == SymbolMode.CLIPBOARD) View.VISIBLE else View.GONE
+        '''                val isClip = currentMode == SymbolMode.CLIPBOARD
+                clipboardGroupBar.visibility = if (isClip) View.VISIBLE else View.GONE
+                categoryTab.visibility = if (isClip) View.GONE else View.VISIBLE
+                bottomBarView.visibility = if (isClip) View.GONE else View.VISIBLE
                 when (currentMode) {
                     SymbolMode.CLIPBOARD -> {
                         recycler.adapter = clipboardAdapter''',

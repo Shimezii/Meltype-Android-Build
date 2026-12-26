@@ -71,7 +71,7 @@ object LabSettingsBinder {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         box.addView(TextView(context).apply {
-            text = "Sumire Lab 0.17.0"
+            text = "Sumire Lab 0.18.0"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary, 0xFF245896.toInt()))
@@ -320,6 +320,11 @@ object LabSettingsBinder {
 
     private fun bindClipboard(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
         val cat = addCategory(ctx, screen, "Lab クリップボード整理", -10, true)
+        val upstream = PreferenceManager.getDefaultSharedPreferences(ctx)
+        addSwitch(
+            ctx, cat, upstream, "clipboard_history_preference", "クリップボード履歴を有効にする", false,
+            "クリップボード画面上部のトグル行を廃止したため、履歴のON/OFFはここから切り替えます。"
+        )
         addSwitch(
             ctx, cat, prefs, "clipAutoOrganize", "クリップボードを自動整理", true,
             "新規コピーを端末内で4グループへ自動分類し、重複コピーは先頭へ移動します。"

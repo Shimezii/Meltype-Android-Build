@@ -42,15 +42,15 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.17.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.17.0').replace('@string/title_activity_main','Sumire Lab 0.17.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.18.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.18.0').replace('@string/title_activity_main','Sumire Lab 0.18.0'))
 # Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.17.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.18.0</string></resources>')
 
 # Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
 main_act = package/'setting_activity/MainActivity.kt'
@@ -204,6 +204,41 @@ after(ime, '    private var systemBottomInset = 0', '''    private var labTappab
             resources.displayMetrics.density, p.getBoolean("enabled", true) && p.getBoolean("compactBottom", true)
         )
     }''')
+# Sync legacy QWERTY size edits (from KeyboardSizeSettingFragment / KeyboardSizeLandscapeFragment)
+# into the independent ROMAJI size keys read by IMEService.getKeyboardSizePreferences().
+replace(ime,'''            if (key == null || KeyboardSurfaceSizePreferences.isLegacySizeKey(key)) {
+                runOnMainThread {
+                    mainHandler.removeCallbacks(refreshLegacySizePreference)
+                    mainHandler.post(refreshLegacySizePreference)
+                }
+            }''','''            if (key == null || KeyboardSurfaceSizePreferences.isLegacySizeKey(key)) {
+                if (key != null && key.startsWith("qwerty_keyboard_")) {
+                    val isLand = key.contains("_landscape_")
+                    val slot = if (isLand) "landscape" else "portrait"
+                    val mapped = when {
+                        key.startsWith("qwerty_keyboard_height_") -> "height"
+                        key.startsWith("qwerty_keyboard_width_") -> "width"
+                        key.startsWith("qwerty_keyboard_vertical_margin_bottom_") -> "bottom"
+                        key.startsWith("qwerty_keyboard_margin_start_dp_") -> "start"
+                        key.startsWith("qwerty_keyboard_margin_end_dp_") -> "end"
+                        key.startsWith("qwerty_keyboard_position_") -> "position_end"
+                        else -> null
+                    }
+                    if (mapped != null) {
+                        val destKey = "${IndependentKeyboardSizePreferences.KEY_PREFIX}romaji_${slot}_$mapped"
+                        if (mapped == "position_end") {
+                            preferences.edit().putBoolean(destKey, preferences.getBoolean(key, true)).apply()
+                        } else {
+                            val fallback = if (mapped == "height") 220 else if (mapped == "width") 100 else 0
+                            preferences.edit().putInt(destKey, preferences.getInt(key, fallback)).apply()
+                        }
+                    }
+                }
+                runOnMainThread {
+                    mainHandler.removeCallbacks(refreshLegacySizePreference)
+                    mainHandler.post(refreshLegacySizePreference)
+                }
+            }''')
 replace(ime,
     '''                        val updated = systemBottomInset != normalizedBottomInset
                         systemBottomInset = normalizedBottomInset''',
@@ -743,6 +778,12 @@ if abi == 'x86_64':
     after(root/'symbol_keyboard/src/main/java/com/kazumaproject/symbol_keyboard/CustomSymbolKeyboardView.kt',
           '        clipboardGroupTabRow.removeAllViews()',
           '        android.util.Log.i("LabTestKey", "builtin-clipboard-tabs " + tabs.joinToString("|") { it.label })')
+    after(root/'symbol_keyboard/src/main/java/com/kazumaproject/symbol_keyboard/CustomSymbolKeyboardView.kt',
+          '                bottomBarView.visibility = if (isClip) View.GONE else View.VISIBLE',
+          '                if (isClip) android.util.Log.i("LabTestKey", "builtin-clipboard-bars bar=${clipboardGroupBar.visibility} cat=${categoryTab.visibility} bottom=${bottomBarView.visibility}")')
+    after(ime,
+          'val heightPx = geometryHeight(activeGeometryView, geometry, adjustedBaseHeight, candidateAreaHeight + dockedCandidateChromeHeight)',
+          '        android.util.Log.i("LabTestKey", "lab-qwerty-height $heightPx base=$baseHeightPx adj=$adjustedBaseHeight")')
 
 replace(ime,'''private fun convertScreenQwerty(converter: RomajiKanaConverter, text: String): String =
         if (isDefaultRomajiHenkanMap) converter.convertQWERTYZenkaku(text)
