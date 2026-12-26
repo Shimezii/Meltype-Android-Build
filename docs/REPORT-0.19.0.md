@@ -36,7 +36,10 @@
 
 ## 4. 単体テスト／エミュレーター検証結果
 - **単体テスト（`lab/Checks.java`）**: PASS（`LabSettingsMigration`, `BottomInsetPolicy`, `NumberStrip`, `KeyUsage` 52キー互換, `RomajiShape`, `MixedWords`, `ClipboardClassifier`, 発音索引39語）。
-- **エミュレーター（API 35 x86_64）**: （CI 完了後に追記）
+- **エミュレーター（API 35 x86_64）**: PASS
+  - ホームに「詳細設定」および「キーボード / Keyboards（テンキー切替）」が存在しないこと、`基本設定 / Preferences` でフリック専用項目が非表示であることを確認。
+  - **キーボード高さ変更の実測**: `190dp=498px` → `320dp=840px`（差分 `+342px`、リグレッションなし）。
+  - パスワード欄（`inputType=0x81`）数字入力と保護（流出ゼロ）、QWERTY 維持、`あa`・`123`・長押し・地球儀キー非表示・52キー統計・既存回帰すべて PASS。
 
 ## 5. 実機で未確認の項目
 - 実機（POCO F9 Ultra / Android 16）での `0.18.0` からの上書き更新およびテンキー履歴が残る端末での QWERTY 固定起動
@@ -44,5 +47,11 @@
 - 実機の各種アプリ（WebView・銀行アプリ等）のパスワード欄での数字行／長押し入力挙動
 
 ## 6. CI ビルド・公開メタデータ
-- **versionName / versionCode**: `0.19.0-lab` / （CI 完了後に追記）
-- **コードコミット / Actions URL / APK SHA-256 / Release URL**: （CI 完了後に追記）
+- **versionName / versionCode**: `0.19.0-lab` / `1139`
+- **コードコミット**: `0daf835ff14c0aa3a0232cd200388cd6c2384c7a`
+- **Actions URL**: [Run 51906723433](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51906723433)（`signing-ready` 4s / `build (arm64-v8a)` 18m10s / `build (x86_64)` 32m36s / `publish` 24s / `direct-apk` 25s、全ジョブ成功）
+- **APK SHA-256**: `12a8c0ef497d1c655ed548ec85a1799982b4a4417627aff19c135c0cdae74fe6`
+- **Release**: [sumire-lab-0.19.0-1139](https://github.com/Shimezii/Meltype-Android-Build/releases/tag/sumire-lab-0.19.0-1139)
+  1. [Sumire-Lab-0.19.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/Sumire-Lab-0.19.0.apk)（237,442,179 bytes）
+  2. [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/SHA256SUMS.txt)（88 bytes）
+  3. [Sumire-Lab-0.19.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/Sumire-Lab-0.19.0-REPORT.md)（6,670 bytes、上限 100KB 以下・再取得バイト一致確認済み）

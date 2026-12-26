@@ -2,6 +2,11 @@
 
 以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
 
+## 0.19.0 の追加作業（2026-12-26）
+- 最新成功版：0.19.0-lab / versionCode 1139、コードコミット `0daf835ff14c0aa3a0232cd200388cd6c2384c7a`。詳細レポート：[docs/REPORT-0.19.0.md](REPORT-0.19.0.md)。
+- [Actions 51906723433](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51906723433) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.19.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/Sumire-Lab-0.19.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/SHA256SUMS.txt) / [Sumire-Lab-0.19.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/Sumire-Lab-0.19.0-REPORT.md)。実機は未確認。
+- QWERTY専用モードへ安全に移行（上流コード・リソース・SharedPreferences 物理削除ゼロ）：全ビルド（ARM64 / x86_64）で `keyboardOrder` を `listOf(KeyboardType.ROMAJI)` へ固定し空時フォールバックも `ROMAJI` 化。ホーム画面の「キーボード一覧」・`基本設定` のフリック専用項目・`高度な設定` のかな／スミレ／カスタム配列項目・サイズ設定画面のテンキー切替タブを非表示化し、縦横サイズ設定の初期表示を `QWERTY_PAGE_POSITION` に固定。API 35 エミュレーターで非表示確認・高さ変更（`190dp=498px`→`320dp=840px`）・パスワード欄・既存回帰すべて PASS。
+
 ## 0.18.0 の追加作業（2026-12-26）
 - 最新成功版：0.18.0-lab / versionCode 1136、コードコミット `8b3b7143d1cff9bd8cfa9027b3cd71a491dd571e`。詳細レポート：[docs/REPORT-0.18.0.md](REPORT-0.18.0.md)。
 - [Actions 51899844072](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51899844072) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.18.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/Sumire-Lab-0.18.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/SHA256SUMS.txt) / [Sumire-Lab-0.18.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/Sumire-Lab-0.18.0-REPORT.md)。実機は未確認。
