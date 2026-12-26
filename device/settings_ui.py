@@ -18,25 +18,31 @@ def tree():
     return ET.fromstring(adb("exec-out", "cat", "/sdcard/settings.xml"))
 
 
+def _match_set(label):
+    return set(label) if isinstance(label, (tuple, list, set)) else {label}
+
+
 def find(label, attribute="text", scroll=False):
+    targets = _match_set(label)
     last = None
     for _ in range(10):
         last = tree()
-        node = next((n for n in last.iter() if n.get(attribute) == label), None)
+        node = next((n for n in last.iter() if n.get(attribute) in targets), None)
         if node is not None:
             return node
         if scroll:
             adb("shell", "input", "swipe", "540", "1800", "540", "650", "300")
         time.sleep(0.75)
     if last is not None:
-        print("Window hierarchy:", [(n.get("package"), n.get("class"), n.get("text")) for n in last.iter()][:40], flush=True)
+        print("Window hierarchy:", [(n.get("package"), n.get("class"), n.get("text")) for n in last.iter()][:45], flush=True)
     raise AssertionError(f"Missing setting: {label}")
 
 
 def assert_absent(label):
+    targets = _match_set(label)
     root = tree()
-    found = [n.get("text") for n in root.iter() if n.get("text") == label]
-    assert not found, f"Unexpected UI element present: {label}"
+    found = [n.get("text") for n in root.iter() if n.get("text") in targets]
+    assert not found, f"Unexpected UI element present: {found}"
 
 
 def tap(label, attribute="text", scroll=False):
@@ -52,11 +58,19 @@ def scroll_top():
         time.sleep(0.35)
 
 
+CAT_THEME = ("テーマ", "Theme")
+CAT_CONV = ("変換・入力補正", "Text correction")
+CAT_AI = ("AI変換", "AI conversion")
+CAT_DICT = ("辞書", "Dictionary")
+CAT_CLIP = ("クリップボード", "Clipboard")
+CAT_STATS = "入力統計"
+
+
 def back_to_home():
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     time.sleep(0.9)
     scroll_top()
-    find("テーマ", scroll=True)
+    find(CAT_THEME, scroll=True)
 
 
 adb("shell", "am", "force-stop", "lab.editor")
@@ -68,7 +82,7 @@ subprocess.run(["adb", "shell", f"run-as {pkg} sh -c 'cat >shared_prefs/lab01.xm
 
 print(adb("shell", "am", "start", "-W", "-n", main_act), flush=True)
 time.sleep(4)
-find("テーマ", scroll=True)
+find(CAT_THEME, scroll=True)
 
 # Check migrated SharedPreferences
 lab_xml = adb("exec-out", "run-as", pkg, "cat", "shared_prefs/lab01.xml")
@@ -91,20 +105,20 @@ scroll_top()
 assert_absent("詳細設定")
 print("PASS unified single settings screen (no 詳細設定, quick tools present, legacy redirect ok)", flush=True)
 
-# 3. Verify テーマ (integrated Lab bottom inset settings, duplicate サイズを上書き removed)
-tap("テーマ", scroll=True)
+# 3. Verify テーマ / Theme (integrated Lab bottom inset settings, duplicate サイズを上書き removed)
+tap(CAT_THEME, scroll=True)
 find("下部余白を詰めてキーを拡大")
 find("下部余白（dp）", scroll=True)
 assert_absent("サイズを上書き")
 back_to_home()
 
-# 4. Verify 変換・入力補正 (integrated Lab conversion, Q-P digits toggle, numStrip default OFF, personal learning)
-tap("変換・入力補正", scroll=True)
+# 4. Verify 変換・入力補正 / Text correction (integrated Lab conversion, Q-P digits toggle, numStrip default OFF, personal learning)
+tap(CAT_CONV, scroll=True)
 name = "候補を文字種別に色分け"
 find(name)
 tap(name)
 back_to_home()
-tap("変換・入力補正", scroll=True)
+tap(CAT_CONV, scroll=True)
 find(name)
 tap(name)
 find("生打鍵のローマ字候補を表示", scroll=True)
@@ -113,25 +127,25 @@ find("数字入力後に1タップ数字列を表示", scroll=True)
 find("選んだ候補を学習して順位を改善", scroll=True)
 back_to_home()
 
-# 5. Verify AI変換 (integrated Lab AI settings)
-tap("AI変換", scroll=True)
+# 5. Verify AI変換 / AI conversion (integrated Lab AI settings)
+tap(CAT_AI, scroll=True)
 find("Meltype Core（日英自動判定）")
 find("Zenzの直前文脈（文字）", scroll=True)
 back_to_home()
 
-# 6. Verify 辞書 (integrated Lab 短縮入力)
-tap("辞書", scroll=True)
+# 6. Verify 辞書 / Dictionary (integrated Lab 短縮入力)
+tap(CAT_DICT, scroll=True)
 find("短縮入力を編集")
 back_to_home()
 
-# 7. Verify クリップボード (integrated Lab auto-organize + group names)
-tap("クリップボード", scroll=True)
+# 7. Verify クリップボード / Clipboard (integrated Lab auto-organize + group names)
+tap(CAT_CLIP, scroll=True)
 find("クリップボードを自動整理")
 find("グループ名を編集")
 back_to_home()
 
 # 8. Verify 入力統計 (52-key statistics inside MainActivity NavController)
-tap("入力統計", scroll=True)
+tap(CAT_STATS, scroll=True)
 find("打鍵数とキー別の回数を記録")
 tap("すべてのキーを表示（52）", scroll=True)
 find("上位10キーだけ表示", scroll=True)
