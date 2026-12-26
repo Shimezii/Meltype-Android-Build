@@ -71,7 +71,7 @@ object LabSettingsBinder {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         box.addView(TextView(context).apply {
-            text = "Sumire Lab 0.18.0"
+            text = "Sumire Lab 0.19.0"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary, 0xFF245896.toInt()))
@@ -97,13 +97,51 @@ object LabSettingsBinder {
         container.addView(box)
     }
 
+    private fun hideNonQwertyPreferences(fragmentName: String, screen: PreferenceScreen) {
+        val keysToHide = when (fragmentName) {
+            "InputFlickPreferenceFragment" -> listOf(
+                "flick_sensitivity_preference",
+                "flick_input_only_preference",
+                "flick_threshold_shape_preference",
+                "setting_route_sumire_preferences",
+                "setting_route_custom_keyboard_preferences",
+            )
+            "AdvancedPreferenceFragment" -> listOf(
+                "setting_route_kana_preferences",
+                "setting_route_sumire_preferences",
+                "setting_route_custom_keyboard_preferences",
+            )
+            else -> emptyList()
+        }
+        for (k in keysToHide) {
+            screen.findPreference<Preference>(k)?.isVisible = false
+        }
+        if (keysToHide.isNotEmpty()) {
+            for (i in 0 until screen.preferenceCount) {
+                val pref = screen.getPreference(i)
+                if (pref is PreferenceCategory) {
+                    var anyVisible = false
+                    for (j in 0 until pref.preferenceCount) {
+                        if (pref.getPreference(j).isVisible) {
+                            anyVisible = true
+                            break
+                        }
+                    }
+                    if (!anyVisible) pref.isVisible = false
+                }
+            }
+        }
+    }
+
     fun attach(fragment: PreferenceFragmentCompat, screen: PreferenceScreen?) {
         val ctx = fragment.context ?: return
         val prefScreen = screen ?: return
+        val name = fragment::class.java.simpleName
+        hideNonQwertyPreferences(name, prefScreen)
         if (prefScreen.findPreference<Preference>(MARKER_KEY) != null) return
         ensureMigrated(ctx)
         val prefs = ctx.getSharedPreferences("lab01", Context.MODE_PRIVATE)
-        when (fragment::class.java.simpleName) {
+        when (name) {
             "AiConversionPreferenceFragment" -> bindAi(ctx, prefScreen, prefs)
             "CandidateConversionPreferenceFragment" -> bindConversionAndLearning(ctx, prefScreen, prefs)
             "DictionaryPreferenceFragment" -> bindDictionary(ctx, prefScreen, prefs)

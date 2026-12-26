@@ -42,15 +42,15 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.18.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.18.0').replace('@string/title_activity_main','Sumire Lab 0.18.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.19.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.19.0').replace('@string/title_activity_main','Sumire Lab 0.19.0'))
 # Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.18.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.19.0</string></resources>')
 
 # Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
 main_act = package/'setting_activity/MainActivity.kt'
@@ -62,6 +62,8 @@ ja_rel_strings = main/'res/values-ja/release_notes_strings.xml'
 
 after(main_act, 'super.onCreate(savedInstanceState)', '        lab.sumire.LabSettingsBinder.ensureMigrated(applicationContext)')
 after(setting_home, '        renderGboardCategoryRows()', '        lab.sumire.LabSettingsBinder.attachHomeQuickTools(requireContext(), binding.settingHomeContent)')
+after(setting_home, '        binding.settingHomeKeyboardList.setOnClickListener { navigateSafely(R.id.keyboardSelectionFragment) }',
+      '        binding.settingHomeKeyboardList.visibility = View.GONE')
 after(async_pref, 'onPreferencesReady(savedInstanceState, rootKey)', '            lab.sumire.LabSettingsBinder.attach(this, preferenceScreen)')
 after(async_pref, 'onPreferencesReady(null, rootKey)', '                lab.sumire.LabSettingsBinder.attach(this@AsyncPreferenceFragment, preferenceScreen)')
 replace(nav_xml, '</navigation>', '''    <fragment
@@ -85,8 +87,34 @@ replace(setting_dest, '''            add(
             add(
                 route(
                     key = "setting_route_advanced",''')
+# 0.19.0 QWERTY-only mode: exclude TenKey/Flick keyboard picker from home categories (no physical deletion).
+replace(setting_dest, '''        return buildList {
+            add(
+                route(
+                    key = "settings_home_keyboard_list",''', '''        return buildList {
+            if (false) add(
+                route(
+                    key = "settings_home_keyboard_list",''')
 replace(ja_rel_strings, '<string name="settings_gboard_cat_advanced">詳細設定</string>',
         '<string name="settings_gboard_cat_advanced">高度な設定</string>')
+
+# 0.19.0 QWERTY-only mode: lock IME keyboardOrder to ROMAJI (JP/EN QWERTY) and default fallback to ROMAJI for all builds (no pref deletion).
+replace(ime, 'keyboardOrder = preferences.keyboardOrder', 'keyboardOrder = listOf(KeyboardType.ROMAJI)')
+replace(ime,
+        '        return keyboardOrder.firstOrNull { it != KeyboardType.VOICE && it != KeyboardType.SPLIT }\n            ?: KeyboardType.TENKEY',
+        '        return keyboardOrder.firstOrNull { it != KeyboardType.VOICE && it != KeyboardType.SPLIT }\n            ?: KeyboardType.ROMAJI')
+
+# 0.19.0 QWERTY-only mode: open portrait & landscape size editors directly on QWERTY and hide TenKey tab button.
+for size_frag in [
+    package/'setting_activity/ui/keyboard_size_setting/KeyboardSizeSettingFragment.kt',
+    package/'setting_activity/ui/keyboard_size_landscape_setting/KeyboardSizeLandscapeFragment.kt',
+]:
+    replace(size_frag,
+            '        updateTooltipUI(binding.keyboardViewPager.currentItem)',
+            '        binding.keyboardViewPager.setCurrentItem(KeyboardViewPagerAdapter.QWERTY_PAGE_POSITION, false)\n        binding.tenkeyTooltipButton.visibility = View.GONE\n        updateTooltipUI(binding.keyboardViewPager.currentItem)')
+    replace(size_frag,
+            '        binding.tenkeyTooltipButton.visibility = visibility',
+            '        binding.tenkeyTooltipButton.visibility = View.GONE')
 
 # Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
 for obj, hw, fw in [
@@ -688,8 +716,6 @@ if abi == 'x86_64':
     after(target/'Lab.kt','val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()','''
         if (personal.contains("software") && (raw=="sof" || Words.normalize(input)=="そf")) android.util.Log.i("LabTestKey","adaptive-ok")''')
     after(target/'Lab.kt','        val snapshot=trace','''        android.util.Log.i("LabTestKey","fixture raw="+snapshot.second+" shown="+snapshot.first)''')
-    # CI fixture only. Show the same screen keyboard on a fresh emulator.
-    replace(ime,'keyboardOrder = preferences.keyboardOrder','keyboardOrder = listOf(KeyboardType.ROMAJI)')
     after(q,'super.onLayout(changed, left, top, right, top + base)','''
         post {
             if (isShown) for ((child, key) in qwertyButtonMap) {

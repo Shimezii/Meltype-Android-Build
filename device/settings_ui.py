@@ -101,16 +101,25 @@ assert 'name="qwerty_keyboard_width_preference" value="95"' in up_xml, up_xml
 assert 'name="independent_keyboard_size_romaji_portrait_width" value="95"' in up_xml, up_xml
 print("PASS legacy Lab settings migrated to real upstream QWERTY/Romaji keys", flush=True)
 
-# 2. Verify cold relaunch AND legacy LabActivity redirect both land on unified MainActivity with no "詳細設定".
+# 2. Verify cold relaunch AND legacy LabActivity redirect both land on unified MainActivity with no "詳細設定" or TenKey picker.
 adb("shell", "am", "force-stop", pkg)
 print(adb("shell", "am", "start", "-W", "-n", legacy_act), flush=True)
 time.sleep(3)
 assert_absent("詳細設定")
+assert_absent(("キーボード", "Keyboards"))
 find("入力方法を切り替える", scroll=True)
 find("Lab input", "content-desc", scroll=True)
 scroll_top()
 assert_absent("詳細設定")
-print("PASS unified single settings screen (no 詳細設定, quick tools present, legacy redirect ok)", flush=True)
+assert_absent(("キーボード", "Keyboards"))
+print("PASS unified single settings screen (no 詳細設定, no TenKey picker, quick tools present)", flush=True)
+
+# 2b. Verify 基本設定 / Preferences hides Flick-only settings while keeping shared long-press/feedback links
+tap(("基本設定", "Preferences"), scroll=True)
+assert_absent(("フリック感度", "Flick sensitivity"))
+assert_absent(("フリック入力のみ", "Flick input only"))
+back_to_home()
+print("PASS Preferences hides Flick/TenKey-only items", flush=True)
 
 # 3. Verify テーマ / Theme (integrated Lab bottom inset settings, duplicate サイズを上書き removed)
 tap(CAT_THEME, scroll=True)
