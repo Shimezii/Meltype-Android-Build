@@ -2,6 +2,12 @@
 
 以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
 
+## 0.20.0 の追加作業（2026-12-26）
+- 最新成功版：0.20.0-lab / versionCode 1142、コードコミット `346f6a190d23db62faf93ab8a2559ab30c1c0fa1`。詳細レポート：[docs/REPORT-0.20.0.md](REPORT-0.20.0.md)。
+- [Actions 52011212359](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/52011212359) の全5ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.20.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.20.0-1142/Sumire-Lab-0.20.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.20.0-1142/SHA256SUMS.txt) / [Sumire-Lab-0.20.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.20.0-1142/Sumire-Lab-0.20.0-REPORT.md)。実機は未確認。
+- クリップボード「すべて」タブをジャンル見出しなしのフラット2列・新しい順（ピン留め先頭→通常項目、内蔵・フローティング共通）へ変更。他4グループタブ・件数・バッジ・長押し・`←`戻る・`EXTRA_IS_SENSITIVE`除外は維持。
+- `lab/CandidateGuard.java` を新設し、`あいこん` / `あいこんが` での上流 `AI*` 強制分割候補を末尾へ降格＋通常日本語存在時の上位 Lab 候補を最大2件へ制限（弱一致 `ReadingIndex` は後方配置）、`MixedWords.java` の `VOWEL_KANA` を `え→e` / `い→i` に限定し `Aイコン` 誤爆を解消。`あい→AI`・`eマウント`・`F値`・`v0.14` 等の回帰維持。QWERTY 誤タップ／タイプミス補正3項目の到達性も確認済み。
+
 ## 0.19.0 の追加作業（2026-12-26）
 - 最新成功版：0.19.0-lab / versionCode 1139、コードコミット `0daf835ff14c0aa3a0232cd200388cd6c2384c7a`。詳細レポート：[docs/REPORT-0.19.0.md](REPORT-0.19.0.md)。
 - [Actions 51906723433](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51906723433) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.19.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/Sumire-Lab-0.19.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/SHA256SUMS.txt) / [Sumire-Lab-0.19.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.19.0-1139/Sumire-Lab-0.19.0-REPORT.md)。実機は未確認。
