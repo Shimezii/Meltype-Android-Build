@@ -160,8 +160,10 @@ find("上位10キーだけ表示", scroll=True)
 back_to_home()
 
 # 9. Measure actual rendered keyboard height when changing upstream height preference (190dp vs 320dp)
+ime_id = pkg + "/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService"
 def measure_height_dp(target_dp):
     adb("shell", "am", "force-stop", pkg)
+    adb("shell", "am", "force-stop", "lab.editor")
     xml = (
         f'<map>'
         f'<int name="qwerty_keyboard_height_preference" value="{target_dp}" />'
@@ -170,17 +172,25 @@ def measure_height_dp(target_dp):
         f'</map>'
     )
     subprocess.run(["adb", "shell", f"run-as {pkg} sh -c 'cat >shared_prefs/{pkg}_preferences.xml'"], input=xml, text=True, check=True)
+    adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "1")
+    adb("shell", "ime", "enable", ime_id)
+    adb("shell", "ime", "set", ime_id)
     adb("logcat", "-c")
     adb("shell", "am", "start", "-W", "-n", "lab.editor/.Typing")
-    time.sleep(2.5)
+    time.sleep(3.5)
     t = tree()
     field = next((n for n in t.iter() if n.get("content-desc") == "Lab input" or n.get("class") == "android.widget.EditText"), None)
     if field is not None:
         x, y, r, b = map(int, re.findall(r"\d+", field.get("bounds", "")))
         adb("shell", "input", "tap", str((x + r) // 2), str((y + b) // 2))
-    time.sleep(3.5)
-    log = adb("logcat", "-d", "-s", "LabTestKey:I", "-v", "raw")
-    hits = re.findall(r"lab-qwerty-height (\d+) base=(\d+) adj=(\d+)", log)
+    hits = []
+    log = ""
+    for _ in range(15):
+        time.sleep(1.0)
+        log = adb("logcat", "-d", "-s", "LabTestKey:I", "-v", "raw")
+        hits = re.findall(r"lab-qwerty-height (\d+) base=(\d+) adj=(\d+)", log)
+        if hits:
+            break
     assert hits, f"No lab-qwerty-height logged for {target_dp}dp: {log[-800:]}"
     h_px, base_px, adj_px = map(int, hits[-1])
     print(f"Measured height for {target_dp}dp: heightPx={h_px} basePx={base_px} adjPx={adj_px}", flush=True)
