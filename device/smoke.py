@@ -259,6 +259,18 @@ if len(sys.argv)>1:
             assert 'f値-both-lists' in log, ('f値 missing alongside F値',log[-1300:])
         print('PASS expanded/mixed '+expected,flush=True)
 
+    # 0.20.0: Japanese #1 protection against forced AI* split and weak ReadingIndex candidates (あいこん / あいこんが).
+    for spelling,marker in (('aikonn','order-aikon-ok'),('aikonga','order-aikonga-ok')):
+        adb('logcat','-c')
+        fresh()
+        type_word(spelling)
+        for _ in range(24):
+            if marker in events(): break
+            time.sleep(.5)
+        log=events()
+        assert marker in log, (spelling,marker,field().get('text'),log[-1300:])
+        print('PASS Japanese #1 protection '+spelling+' -> '+marker,flush=True)
+
     # QWERTY long-press digits & decimal point (no double-tap replacement on 100) + transient 1-tap number bar.
     def long_press_xy(xy, ms=380):
         shell('input','swipe',xy[0],xy[1],xy[0],xy[1],str(ms))

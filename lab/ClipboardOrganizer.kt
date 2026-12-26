@@ -88,21 +88,10 @@ object ClipboardOrganizer {
                     add(Section("group.$selectedTab", groups.name(selectedTab), members))
                 }
             } else {
-                val groupedIds = HashSet<Long>()
-                for (slot in 0 until ClipboardGroups.COUNT) {
-                    val members = slotMembers(slot)
-                    if (members.isNotEmpty()) {
-                        members.forEach { groupedIds.add(itemId(it)) }
-                        add(Section("group.$slot", groups.name(slot), members))
-                    }
-                }
-                val unclassifiedPinned = pinned.filter { itemId(it) !in groupedIds }
-                if (unclassifiedPinned.isNotEmpty()) {
-                    add(Section("pinned", pinnedHeader, unclassifiedPinned))
-                }
-                val unclassifiedHistory = unpinned.filter { itemId(it) !in groupedIds }
-                if (unclassifiedHistory.isNotEmpty()) {
-                    add(Section("history", unpinnedHeader, unclassifiedHistory))
+                // 「すべて」タブ: ジャンル見出しなし・ピン留め先頭（新しい順）＋通常項目（新しい順）のフラット表示
+                val flatAll = pinned + unpinned
+                if (flatAll.isNotEmpty()) {
+                    add(Section("all", "", flatAll))
                 }
             }
         }

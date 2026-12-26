@@ -114,4 +114,45 @@ public final class ClipboardClassifier {
         }
         return -1;
     }
+
+    /** Lightweight entry for unit-testing All-tab ordering (pinned first, newest first, no genre headers). */
+    public static final class AllTabItem {
+        public final long id;
+        public final boolean pinned;
+        public final long timestamp;
+        public final int slot;
+        public AllTabItem(long id, boolean pinned, long timestamp, int slot) {
+            this.id = id;
+            this.pinned = pinned;
+            this.timestamp = timestamp;
+            this.slot = slot;
+        }
+    }
+
+    /**
+     * Orders items for the "すべて" (All) tab:
+     * - No genre section headers (flat list).
+     * - Pinned items come first (newest timestamp first).
+     * - Normal items follow (newest timestamp first).
+     */
+    public static java.util.List<AllTabItem> orderAllTab(java.util.List<AllTabItem> items) {
+        if (items == null || items.isEmpty()) return java.util.Collections.emptyList();
+        java.util.List<AllTabItem> pinned = new java.util.ArrayList<>();
+        java.util.List<AllTabItem> normal = new java.util.ArrayList<>();
+        for (AllTabItem item : items) {
+            if (item == null) continue;
+            if (item.pinned) pinned.add(item);
+            else normal.add(item);
+        }
+        java.util.Comparator<AllTabItem> newestFirst = (a, b) -> {
+            int cmp = Long.compare(b.timestamp, a.timestamp);
+            return cmp != 0 ? cmp : Long.compare(b.id, a.id);
+        };
+        pinned.sort(newestFirst);
+        normal.sort(newestFirst);
+        java.util.List<AllTabItem> out = new java.util.ArrayList<>(pinned.size() + normal.size());
+        out.addAll(pinned);
+        out.addAll(normal);
+        return out;
+    }
 }

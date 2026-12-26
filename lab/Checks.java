@@ -315,6 +315,62 @@ public class Checks {
         assert Integer.valueOf(88).equals(up17.get(LabSettingsMigration.KEY_QWERTY_WIDTH));
         assert Integer.valueOf(88).equals(up17.get(LabSettingsMigration.KEY_ROMAJI_PORTRAIT_WIDTH));
 
+        // 0.20.0: Clipboard "すべて" (All) tab orders pinned newest-first then normal newest-first with no genre headers.
+        java.util.List<ClipboardClassifier.AllTabItem> allOrdered = ClipboardClassifier.orderAllTab(java.util.List.of(
+            new ClipboardClassifier.AllTabItem(1, false, 100L, ClipboardClassifier.SLOT_LINK_CONTACT),
+            new ClipboardClassifier.AllTabItem(2, true,  200L, ClipboardClassifier.SLOT_TEXT_MEMO),
+            new ClipboardClassifier.AllTabItem(3, false, 400L, ClipboardClassifier.SLOT_OTHER),
+            new ClipboardClassifier.AllTabItem(4, true,  350L, ClipboardClassifier.SLOT_CODE_NUM),
+            new ClipboardClassifier.AllTabItem(5, false, 300L, ClipboardClassifier.SLOT_CODE_NUM)
+        ));
+        assert allOrdered.size()==5;
+        assert allOrdered.get(0).id==4 && allOrdered.get(1).id==2 : "Pinned items must be first in newest-first order";
+        assert allOrdered.get(2).id==3 && allOrdered.get(3).id==5 && allOrdered.get(4).id==1 : "Normal items must follow in newest-first order regardless of slot";
+
+        // 0.20.0: Japanese #1 protection against forced AI* split and weak ReadingIndex candidates.
+        assert !CandidateGuard.isForcedAiSplit("AI", "あい");
+        assert !CandidateGuard.isForcedAiSplit("AIが", "あいが");
+        assert CandidateGuard.isForcedAiSplit("AI痕", "あいこん");
+        assert CandidateGuard.isForcedAiSplit("AI根が", "あいこんが");
+        assert CandidateGuard.isForcedAiSplit("AIコンが", "あいこんが");
+        assert MixedWords.suggest("あいこん", "aikonn", java.util.List.of("アイコン"), s -> s.equals("いこん")).isEmpty() : "Must not emit Aイコン";
+
+        // (a) あい -> AI remains in upper candidates right after Japanese #1.
+        java.util.List<String> aiOrder = CandidateGuard.mergeOrder(
+            "あい", "ai",
+            java.util.List.of("愛", "相", "あい"),
+            java.util.List.of("AI", "ai"),
+            java.util.List.of()
+        );
+        assert aiOrder.get(0).equals("愛") && aiOrder.indexOf("AI") == 1 : aiOrder;
+
+        // (b) あいこん -> アイコン is #1, strictly ahead of AI痕 / AI根 / ikon / eichen / eichorn / icahn / Aアイコン.
+        java.util.List<String> aikonOrder = CandidateGuard.mergeOrder(
+            "あいこん", "aikonn",
+            java.util.List.of("AI根", "AI痕", "AIコン", "アイコン", "愛婚", "あいこん"),
+            java.util.List.of("icon"),
+            java.util.List.of("ikon", "eichen", "eichorn", "icahn")
+        );
+        assert aikonOrder.get(0).equals("アイコン") : aikonOrder;
+        for (String lower : new String[]{"AI根", "AI痕", "AIコン", "ikon", "eichen", "eichorn", "icahn"}) {
+            assert aikonOrder.indexOf("アイコン") < aikonOrder.indexOf(lower) : lower + " in " + aikonOrder;
+        }
+        // Colored Lab candidates in upper band are capped (weak matches pushed behind normal Japanese).
+        assert aikonOrder.indexOf("愛婚") < aikonOrder.indexOf("ikon") : aikonOrder;
+        assert aikonOrder.indexOf("あいこん") < aikonOrder.indexOf("eichen") : aikonOrder;
+
+        // (c) あいこんが -> アイコンが is #1, strictly ahead of AI痕が / AI根が / AIコンが / AI婚が / AIコンガ / AI紺が.
+        java.util.List<String> aikongaOrder = CandidateGuard.mergeOrder(
+            "あいこんが", "aikonga",
+            java.util.List.of("AI痕が", "AI根が", "AIコンが", "AI婚が", "AIコンガ", "AI紺が", "アイコンが", "あいこんが"),
+            java.util.List.of(),
+            java.util.List.of()
+        );
+        assert aikongaOrder.get(0).equals("アイコンが") : aikongaOrder;
+        for (String lower : new String[]{"AI痕が", "AI根が", "AIコンが", "AI婚が", "AIコンガ", "AI紺が"}) {
+            assert aikongaOrder.indexOf("アイコンが") < aikongaOrder.indexOf(lower) : lower + " in " + aikongaOrder;
+        }
+
         if(args.length>0){
             ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
             assert indexFull.size()>100000;

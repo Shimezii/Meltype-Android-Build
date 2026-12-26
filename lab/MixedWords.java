@@ -22,7 +22,7 @@ public final class MixedWords {
     };
 
     private static final String[][] VOWEL_KANA = {
-        {"え", "e"}, {"あ", "A"}, {"い", "i"}, {"う", "U"}, {"お", "O"}
+        {"え", "e"}, {"い", "i"}
     };
 
     // General single-kanji technical, unit, and classification suffix readings (not whole words).

@@ -71,7 +71,7 @@ object LabSettingsBinder {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         box.addView(TextView(context).apply {
-            text = "Sumire Lab 0.19.0"
+            text = "Sumire Lab 0.20.0"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary, 0xFF245896.toInt()))

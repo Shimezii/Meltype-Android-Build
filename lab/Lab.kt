@@ -228,11 +228,19 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
         val dictWords=if(base.isEmpty())emptyList() else Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
             dictOn,prefs.getBoolean("typo",true),english)
-        val standard=if(base.isEmpty())emptyList() else RomajiShape.assemble(
-            input,raw,listOfNotNull(core,alternate),dictWords,soundExact,mixed,soundWeak,literal,
-            englishMore.take(3),prefs.getBoolean("rawRomajiLiteral",true),15)
-        val add=(personal.take(3)+standard).filter { it!=input }.distinct().take(18)
-        return reorder(input,addCandidates(input,base,add))
+        val nonRomaji=RomajiShape.isNonRomaji(raw)
+        val strongLab=if(base.isEmpty()) emptyList() else (
+            personal.take(3) +
+            RomajiShape.assemble(
+                input,raw,listOfNotNull(core,alternate),dictWords,soundExact,mixed,emptyList(),
+                if(nonRomaji) literal else emptyList(),emptyList(),false,12)
+        ).filter { it!=input }.distinct()
+        val weakLab=if(base.isEmpty()) emptyList() else RomajiShape.assemble(
+            input,raw,emptyList(),emptyList(),emptyList(),emptyList(),soundWeak,
+            if(nonRomaji) emptyList() else literal,englishMore.take(3),
+            prefs.getBoolean("rawRomajiLiteral",true) && strongLab.isEmpty(),8
+        ).filter { it!=input && it !in strongLab }.distinct()
+        return reorder(input,mergeCandidates(input,raw,base,strongLab,weakLab))
     }
 
     /** Current composition only: no surrounding context, shortcuts, learning, metrics or worker requests. */
@@ -249,19 +257,37 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val predicted=if(raw.length>=4) Detector.predict(raw,
             prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
         val dictWords=Words.suggest(input,raw,"",dictOn,raw.isNotEmpty() && prefs.getBoolean("typo",true),known)
-        val add=RomajiShape.assemble(
-            input,raw,emptyList(),dictWords,soundExact,mixed,soundWeak,literal,
-            predicted.take(3),prefs.getBoolean("rawRomajiLiteral",true),13)
-        return addCandidates(input,base,add)
+        val nonRomaji=RomajiShape.isNonRomaji(raw)
+        val strongLab=RomajiShape.assemble(
+            input,raw,emptyList(),dictWords,soundExact,mixed,emptyList(),
+            if(nonRomaji) literal else emptyList(),emptyList(),false,10)
+        val weakLab=RomajiShape.assemble(
+            input,raw,emptyList(),emptyList(),emptyList(),emptyList(),soundWeak,
+            if(nonRomaji) emptyList() else literal,predicted.take(3),
+            prefs.getBoolean("rawRomajiLiteral",true) && strongLab.isEmpty(),8
+        ).filter { it !in strongLab }
+        return mergeCandidates(input,raw,base,strongLab,weakLab)
     }
-    private fun addCandidates(input:String,base:List<Candidate>,add:List<String>):List<Candidate>{
-        if(add.isEmpty())return base
-        val extra=add.map { word ->
-            base.firstOrNull { it.string==word && it.type.toInt()==9 && it.length.toInt()==input.length }
-                ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
-        }.filter { it.string!=base.firstOrNull()?.string }
-        if(extra.isEmpty())return base
-        return base.take(1)+extra+base.drop(1).filterNot { it.type.toInt()==9 && it.effectiveLength==input.length && extra.any { x->x.string==it.string } }
+
+    private fun mergeCandidates(
+        input:String,
+        raw:String,
+        base:List<Candidate>,
+        strongLab:List<String>,
+        weakLab:List<String>
+    ):List<Candidate>{
+        if(base.isEmpty())return base
+        val ordered=CandidateGuard.mergeOrder(input,raw,base.map { it.string },strongLab,weakLab)
+        val byExact=LinkedHashMap<String,Candidate>(base.size)
+        for(c in base){
+            val prev=byExact[c.string]
+            if(prev==null || (prev.effectiveLength!=input.length && c.effectiveLength==input.length)){
+                byExact[c.string]=c
+            }
+        }
+        return ordered.map { word ->
+            byExact[word] ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
+        }
     }
 
     /** Per-key, orientation-specific running mean. No event history or timestamps saved. */

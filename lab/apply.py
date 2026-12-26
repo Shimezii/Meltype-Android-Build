@@ -32,7 +32,7 @@ for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -42,15 +42,15 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.19.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.19.0').replace('@string/title_activity_main','Sumire Lab 0.19.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.20.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.20.0').replace('@string/title_activity_main','Sumire Lab 0.20.0'))
 # Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.19.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.20.0</string></resources>')
 
 # Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
 main_act = package/'setting_activity/MainActivity.kt'
@@ -748,6 +748,18 @@ if abi == 'x86_64':
                 val hasRaw=names.any { it.equals("emaunnto",ignoreCase=true) }
                 if(iMount>=0 && (iAmount<0 || iMount<iAmount) && !hasRaw)
                     android.util.Log.i("LabTestKey","order-emaunto-ok")
+            }
+            if(fixtureInput=="あいこん" && content is CandidateStripContent.Candidates){
+                val names=content.candidates.map { it.string }
+                android.util.Log.i("LabTestKey","aikon-top "+names.take(8).joinToString(","))
+                if(names.firstOrNull()=="アイコン")
+                    android.util.Log.i("LabTestKey","order-aikon-ok")
+            }
+            if(fixtureInput=="あいこんが" && content is CandidateStripContent.Candidates){
+                val names=content.candidates.map { it.string }
+                android.util.Log.i("LabTestKey","aikonga-top "+names.take(8).joinToString(","))
+                if(names.firstOrNull()=="アイコンが")
+                    android.util.Log.i("LabTestKey","order-aikonga-ok")
             }
             val hasStrip=content is CandidateStripContent.Candidates && content.candidates.any { it.sourceId==lab.sumire.NumberStrip.SOURCE_ID }
             if(hasStrip) android.util.Log.i("LabTestKey","numstrip-active "+fixtureInput)

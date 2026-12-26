@@ -87,7 +87,7 @@ def apply(file: Path):
         rebuildTabs(organized.tabs)
         val rows = buildList {
             organized.sections.forEach { section ->
-                add(Row.Header(section.key, section.title))
+                if (section.title.isNotBlank()) add(Row.Header(section.key, section.title))
                 addAll(section.items.map { Row.Content(it) })
             }
         }''',
@@ -810,7 +810,7 @@ def apply_builtin(root: Path):
         rebuildClipboardGroupTabs(organized.tabs)
         return buildList {
             organized.sections.forEach { section ->
-                add(ClipboardListItem.Header(section.title))
+                if (section.title.isNotBlank()) add(ClipboardListItem.Header(section.title))
                 addAll(section.items.map { ClipboardListItem.Content(it) })
             }
         }
