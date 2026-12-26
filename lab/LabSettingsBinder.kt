@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package lab.sumire
+
+import android.app.AlertDialog
+import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.Typeface
+import android.text.InputFilter
+import android.text.InputType
+import android.util.TypedValue
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.preference.Preference
+import androidx.preference.PreferenceCategory
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceManager
+import androidx.preference.PreferenceScreen
+import androidx.preference.SeekBarPreference
+import androidx.preference.SwitchPreferenceCompat
+
+/**
+ * Integrates all Lab settings directly into upstream Sumire's single settings screen (MainActivity),
+ * keeping all Lab keys in "lab01" SharedPreferences without duplicating upstream controls.
+ */
+object LabSettingsBinder {
+    private const val MARKER_KEY = "lab_integrated_marker_v17"
+
+    fun ensureMigrated(context: Context) {
+        val app = context.applicationContext
+        val lab = app.getSharedPreferences("lab01", Context.MODE_PRIVATE)
+        val upstream = PreferenceManager.getDefaultSharedPreferences(app)
+        LabSettingsMigration.migrate(prefStore(lab), prefStore(upstream))
+    }
+
+    private fun prefStore(sp: SharedPreferences): LabSettingsMigration.Store =
+        object : LabSettingsMigration.Store {
+            override fun contains(key: String): Boolean = sp.contains(key)
+            override fun getBoolean(key: String, def: Boolean): Boolean = sp.getBoolean(key, def)
+            override fun getInt(key: String, def: Int): Int = sp.getInt(key, def)
+            override fun putBoolean(key: String, value: Boolean) {
+                sp.edit().putBoolean(key, value).apply()
+            }
+            override fun putInt(key: String, value: Int) {
+                sp.edit().putInt(key, value).apply()
+            }
+        }
+
+    fun attachHomeQuickTools(context: Context, container: LinearLayout) {
+        if (container.findViewWithTag<android.view.View>("lab_home_quick_tools") != null) return
+        ensureMigrated(context)
+        val density = context.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        fun attrColor(attr: Int, fallback: Int): Int {
+            val tv = TypedValue()
+            return if (context.theme.resolveAttribute(attr, tv, true)) {
+                if (tv.resourceId != 0) ContextCompat.getColor(context, tv.resourceId) else tv.data
+            } else fallback
+        }
+
+        val box = LinearLayout(context).apply {
+            tag = "lab_home_quick_tools"
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        box.addView(TextView(context).apply {
+            text = "Sumire Lab 0.17.0"
+            textSize = 14f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary, 0xFF245896.toInt()))
+            setPadding(0, 0, 0, dp(8))
+        })
+        box.addView(Button(context).apply {
+            text = "入力方法を切り替える"
+            isAllCaps = false
+            minHeight = dp(48)
+            setOnClickListener {
+                context.getSystemService(InputMethodManager::class.java)?.showInputMethodPicker()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        box.addView(EditText(context).apply {
+            hint = "ここで入力を試す"
+            isSaveEnabled = false
+            contentDescription = "Lab input"
+            minHeight = dp(48)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(6)
+        })
+        container.addView(box)
+    }
+
+    fun attach(fragment: PreferenceFragmentCompat, screen: PreferenceScreen?) {
+        val ctx = fragment.context ?: return
+        val prefScreen = screen ?: return
+        if (prefScreen.findPreference<Preference>(MARKER_KEY) != null) return
+        ensureMigrated(ctx)
+        val prefs = ctx.getSharedPreferences("lab01", Context.MODE_PRIVATE)
+        when (fragment::class.java.simpleName) {
+            "AiConversionPreferenceFragment" -> bindAi(ctx, prefScreen, prefs)
+            "CandidateConversionPreferenceFragment" -> bindConversionAndLearning(ctx, prefScreen, prefs)
+            "DictionaryPreferenceFragment" -> bindDictionary(ctx, prefScreen, prefs)
+            "ClipboardShortcutPreferenceFragment" -> bindClipboard(ctx, prefScreen, prefs)
+            "KeyboardDisplayPreferenceFragment" -> bindLayout(ctx, prefScreen, prefs)
+        }
+    }
+
+    private fun addCategory(ctx: Context, screen: PreferenceScreen, title: String, order: Int, markFirst: Boolean): PreferenceCategory {
+        val cat = PreferenceCategory(ctx).apply {
+            if (markFirst) key = MARKER_KEY
+            this.title = title
+            this.order = order
+            isIconSpaceReserved = false
+        }
+        screen.addPreference(cat)
+        return cat
+    }
+
+    private fun addSwitch(
+        ctx: Context,
+        cat: PreferenceCategory,
+        prefs: SharedPreferences,
+        key: String,
+        title: String,
+        default: Boolean,
+        summary: String? = null,
+    ) {
+        val sw = SwitchPreferenceCompat(ctx).apply {
+            this.key = "lab_ui_$key"
+            this.title = title
+            if (summary != null) this.summary = summary
+            isPersistent = false
+            isIconSpaceReserved = false
+            isChecked = prefs.getBoolean(key, default)
+            setOnPreferenceChangeListener { _, v ->
+                prefs.edit().putBoolean(key, v as Boolean).apply()
+                true
+            }
+        }
+        cat.addPreference(sw)
+    }
+
+    private fun addSlider(
+        ctx: Context,
+        cat: PreferenceCategory,
+        prefs: SharedPreferences,
+        key: String,
+        title: String,
+        min: Int,
+        max: Int,
+        default: Int,
+        summary: String? = null,
+    ) {
+        val sb = SeekBarPreference(ctx).apply {
+            this.key = "lab_ui_$key"
+            this.title = title
+            if (summary != null) this.summary = summary
+            isPersistent = false
+            isIconSpaceReserved = false
+            this.min = min
+            this.max = max
+            showSeekBarValue = true
+            value = prefs.getInt(key, default).coerceIn(min, max)
+            setOnPreferenceChangeListener { _, v ->
+                val n = (v as Int).coerceIn(min, max)
+                prefs.edit().putInt(key, n).apply()
+                true
+            }
+        }
+        cat.addPreference(sb)
+    }
+
+    private fun bindAi(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+        val cat = addCategory(ctx, screen, "Lab AI・日英判定", -10, true)
+        addSwitch(ctx, cat, prefs, "enabled", "Lab 拡張を使う", true)
+        addSwitch(
+            ctx, cat, prefs, "core", "Meltype Core（日英自動判定）", false,
+            "オンの場合、未確定の日本語と英語を自動判定します。"
+        )
+        addSwitch(
+            ctx, cat, prefs, "realtime", "日英の判定を入力欄に反映", true,
+            "オフにすると候補表示のみになります。"
+        )
+        addSlider(
+            ctx, cat, prefs, "zenzLeftContext", "Zenzの直前文脈（文字）", 8, 64, 32,
+            "入力中の読みを除く直前文脈を端末内で参照します。"
+        )
+    }
+
+    private fun bindConversionAndLearning(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+        val conv = addCategory(ctx, screen, "Lab 変換・入力補助", -10, true)
+        addSwitch(
+            ctx, conv, prefs, "candidateInk", "候補を文字種別に色分け", true,
+            "青：英字　紫：日英混在　オレンジ：読み訂正。"
+        )
+        addSwitch(ctx, conv, prefs, "autoLatin", "SSD などを入力中に英字で表示", true)
+        addSwitch(ctx, conv, prefs, "mel", "Meltype の判定辞書から英字を提案", true)
+        addSwitch(ctx, conv, prefs, "dict", "英語読み・単位・短縮候補", true)
+        addSwitch(ctx, conv, prefs, "typo", "登録語のタイプミス補正", true)
+        addSwitch(ctx, conv, prefs, "englishPredict", "英単語の入力途中から補完", true)
+        addSwitch(ctx, conv, prefs, "englishTypos", "英単語辞書で打ち間違い候補を出す", true)
+        addSwitch(
+            ctx, conv, prefs, "rawRomajiLiteral", "生打鍵のローマ字候補を表示", true,
+            "辞書や混在語に一致しない場合のみ末尾に表示します。"
+        )
+        addSlider(ctx, conv, prefs, "longPressMs", "QWERTY長押し時間（ms）", 120, 400, 200)
+        addSwitch(
+            ctx, conv, prefs, "qpLongPressDigits", "Q〜P長押しで数字を入力", true,
+            "数字キーを常時表示している場合はオフにできます。。長押し(.)、、長押し(,)は維持されます。"
+        )
+        addSwitch(
+            ctx, conv, prefs, "numStrip", "数字入力後に1タップ数字列を表示", NumberStrip.DEFAULT_ENABLED,
+            "半角数字の直後だけ候補バーに1〜0・.・,を一時表示します（既定オフ）。"
+        )
+        if (prefs.getBoolean("enabled", true) && (prefs.getBoolean("mel", true) || prefs.getBoolean("dict", true))) {
+            Detector.start(ctx)
+        }
+        val statusPref = Preference(ctx).apply {
+            key = "lab_ui_detector_status"
+            title = "Lab 辞書ステータス"
+            isPersistent = false
+            isIconSpaceReserved = false
+            isSelectable = false
+            summary = "Meltype: " + stateLabel(Detector.state()) + " / 英語発音辞書: " + stateLabel(Detector.readingState())
+        }
+        conv.addPreference(statusPref)
+
+        val learn = addCategory(ctx, screen, "Lab 個人学習", -9, false)
+        addSwitch(
+            ctx, learn, prefs, "personalRank", "選んだ候補を学習して順位を改善", true,
+            "端末内にハッシュと選択回数を保存。パスワード欄・学習無効時は除外します。"
+        )
+        addSwitch(
+            ctx, learn, prefs, "adaptive", "端末内の学習から候補を生成", true,
+            "明示的に選んだ読みと候補を最大256組、端末内に暗号化保存します。"
+        )
+        addSwitch(
+            ctx, learn, prefs, "learn", "タップ位置を学習して境界を補正", false,
+            "同じキーを12回以上タップすると補正を開始します。"
+        )
+        learn.addPreference(Preference(ctx).apply {
+            key = "lab_ui_clear_learning"
+            title = "候補の順位・予測学習を消去"
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                AlertDialog.Builder(ctx)
+                    .setMessage("候補の順位・予測学習を消去しますか？")
+                    .setNegativeButton("キャンセル", null)
+                    .setPositiveButton("消去") { _, _ ->
+                        LocalPrediction.clear(ctx)
+                        ctx.getSharedPreferences("lab_rank", Context.MODE_PRIVATE).edit().clear().apply()
+                        Toast.makeText(ctx, "順位・予測学習を消去しました", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+                true
+            }
+        })
+    }
+
+    private fun bindDictionary(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+        val cat = addCategory(ctx, screen, "Lab 短縮入力", -10, true)
+        fun countSummary(): String {
+            val n = (prefs.getString("codes", "") ?: "").lines().count { it.isNotBlank() }
+            return "メールアドレス・定型文を「よみ=候補」で登録（現在 ${n} 件 / 最大100件）"
+        }
+        val item = Preference(ctx).apply {
+            key = "lab_ui_codes"
+            title = "短縮入力を編集"
+            summary = countSummary()
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener { pref ->
+                val edit = EditText(ctx).apply {
+                    minLines = 4
+                    hint = "めあ=me@example.com\nよろ=よろしくお願いします"
+                    setText(prefs.getString("codes", ""))
+                    filters = arrayOf(InputFilter.LengthFilter(6000))
+                    isSaveEnabled = false
+                    inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                }
+                val pad = (18 * ctx.resources.displayMetrics.density).toInt()
+                val holder = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(pad, pad / 2, pad, 0)
+                    addView(TextView(ctx).apply {
+                        text = "1行に「よみ=候補」を1組、最大100組。パスワードは登録しないでください。"
+                        textSize = 13f
+                    })
+                    addView(edit)
+                }
+                AlertDialog.Builder(ctx)
+                    .setTitle("短縮入力")
+                    .setView(ScrollView(ctx).apply { addView(holder) })
+                    .setNegativeButton("キャンセル", null)
+                    .setPositiveButton("短縮入力を保存") { _, _ ->
+                        val rows = edit.text.lines().filter { it.isNotBlank() }
+                        if (rows.size > 100 || rows.any { !it.contains('=') || it.substringBefore('=').trim().length !in 1..48 || it.substringAfter('=').trim().length !in 1..240 }) {
+                            Toast.makeText(ctx, "1行ずつ よみ=候補 の形式で入力してください", Toast.LENGTH_SHORT).show()
+                        } else {
+                            prefs.edit().putString("codes", rows.joinToString("\n")).apply()
+                            pref.summary = countSummary()
+                            Toast.makeText(ctx, "保存しました", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .show()
+                true
+            }
+        }
+        cat.addPreference(item)
+    }
+
+    private fun bindClipboard(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+        val cat = addCategory(ctx, screen, "Lab クリップボード整理", -10, true)
+        addSwitch(
+            ctx, cat, prefs, "clipAutoOrganize", "クリップボードを自動整理", true,
+            "新規コピーを端末内で4グループへ自動分類し、重複コピーは先頭へ移動します。"
+        )
+        val groups = ClipboardGroups(ctx)
+        fun namesSummary(): String = (0 until ClipboardGroups.COUNT).joinToString(" / ") { groups.name(it) }
+        cat.addPreference(Preference(ctx).apply {
+            key = "lab_ui_clip_groups"
+            title = "グループ名を編集"
+            summary = namesSummary()
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener { pref ->
+                val pad = (18 * ctx.resources.displayMetrics.density).toInt()
+                val holder = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(pad, pad / 2, pad, 0)
+                }
+                val editors = (0 until ClipboardGroups.COUNT).map { slot ->
+                    holder.addView(TextView(ctx).apply { text = "グループ ${slot + 1}"; textSize = 13f })
+                    EditText(ctx).apply {
+                        setText(groups.name(slot))
+                        setSingleLine(true)
+                        filters = arrayOf(InputFilter.LengthFilter(24))
+                        imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                        holder.addView(this)
+                    }
+                }
+                AlertDialog.Builder(ctx)
+                    .setTitle("グループ名")
+                    .setView(ScrollView(ctx).apply { addView(holder) })
+                    .setNegativeButton("キャンセル", null)
+                    .setPositiveButton("グループ名を保存") { _, _ ->
+                        editors.forEachIndexed { slot, edit -> groups.rename(slot, edit.text.toString()) }
+                        pref.summary = namesSummary()
+                        Toast.makeText(ctx, "保存しました", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+                true
+            }
+        })
+    }
+
+    private fun bindLayout(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+        val cat = addCategory(ctx, screen, "Lab キー表示・下部余白", -10, true)
+        addSwitch(
+            ctx, cat, prefs, "compactBottom", "下部余白を詰めてキーを拡大", true,
+            "システムジェスチャーと干渉しない範囲で下端余白をキー行へ配分します。"
+        )
+        addSlider(
+            ctx, cat, prefs, "bottomGapDp", "下部余白（dp）",
+            BottomInsetPolicy.MIN_GAP_DP, BottomInsetPolicy.MAX_GAP_DP, BottomInsetPolicy.DEFAULT_GAP_DP,
+            "暴発する場合は数値を上げてください（0〜24dp）。"
+        )
+    }
+
+    private fun stateLabel(state: Int): String = when (state) {
+        2 -> "準備完了"
+        1 -> "読み込み中"
+        -1 -> "読み込み失敗"
+        else -> "未起動"
+    }
+}

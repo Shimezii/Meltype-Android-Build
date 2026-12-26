@@ -8,6 +8,7 @@ public final class BottomInsetPolicy {
     public static final int DEFAULT_GAP_DP = 8;
     public static final int MIN_GAP_DP = 0;
     public static final int MAX_GAP_DP = 24;
+    public static final int MIN_ROW_HEIGHT_DP = 44;
 
     private BottomInsetPolicy() {}
 
@@ -39,5 +40,21 @@ public final class BottomInsetPolicy {
         if (systemBottomInsetPx <= 0 || !enabled) return 0;
         int pad = effectivePaddingPx(systemBottomInsetPx, tappableBottomInsetPx, gapDp, density, true);
         return Math.max(0, systemBottomInsetPx - pad);
+    }
+
+    /** Ensures 5-row QWERTY (with always-on number row) never crushes individual key rows below MIN_ROW_HEIGHT_DP. */
+    public static int minKeyboardHeightPx(boolean numberRowVisible, float density) {
+        int rows = numberRowVisible ? 5 : 4;
+        return Math.round(rows * MIN_ROW_HEIGHT_DP * Math.max(0.5f, density));
+    }
+
+    public static int effectiveKeyboardHeightPx(
+        int baseHeightPx,
+        int reclaimedPx,
+        boolean numberRowVisible,
+        float density
+    ) {
+        int combined = Math.max(0, baseHeightPx) + Math.max(0, reclaimedPx);
+        return Math.max(combined, minKeyboardHeightPx(numberRowVisible, density));
     }
 }

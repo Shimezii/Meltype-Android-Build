@@ -5,6 +5,7 @@ import java.util.List;
 
 /** One-tap digit/decimal/comma strip shown transiently right after ASCII digit input. */
 public final class NumberStrip {
+    public static final boolean DEFAULT_ENABLED = false;
     public static final long SOURCE_ID = -9100L;
     public static final List<String> ITEMS = List.of(
         "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ".", ","

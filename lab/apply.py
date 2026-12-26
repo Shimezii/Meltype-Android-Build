@@ -2,7 +2,7 @@
 from pathlib import Path
 from shutil import copy
 import sys
-from clipboard_patch import apply as patch_clipboard
+from clipboard_patch import apply as patch_clipboard, apply_builtin as patch_builtin_clipboard
 
 src = Path(__file__).resolve().parent
 root = Path(sys.argv[1])
@@ -25,29 +25,68 @@ def replace(file, old, new):
 def after(file, anchor, body):
     replace(file,anchor,anchor+'\n'+body)
 
+core_target = root/'core/src/main/java/lab/sumire'
+core_target.mkdir(parents=True,exist_ok=True)
+for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer.kt']:
+    copy(src/name,core_target)
+
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','ClipboardClassifier.java','RomajiShape.java','BottomInsetPolicy.java','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt','ClipboardGroups.kt']:
+for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
 patch_clipboard(package/'ime_service/floating_clipboard/FloatingClipboardView.kt')
+patch_builtin_clipboard(root)
 replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.16.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.16.0').replace('@string/title_activity_main','Sumire Lab 0.16.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.17.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.17.0').replace('@string/title_activity_main','Sumire Lab 0.17.0'))
+# Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
-            android:enableOnBackInvokedCallback="true"
-            android:windowSoftInputMode="adjustResize"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
-replace(manifest,'android:targetActivity=".setting_activity.MainActivity"','android:targetActivity="lab.sumire.LabActivity"')
-replace(main/'res/xml/method.xml','com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity','lab.sumire.LabActivity')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.16.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.17.0</string></resources>')
+
+# Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
+main_act = package/'setting_activity/MainActivity.kt'
+setting_home = package/'setting_activity/ui/setting/SettingHomeFragment.kt'
+async_pref = package/'setting_activity/ui/setting/AsyncPreferenceFragment.kt'
+setting_dest = package/'setting_activity/ui/setting/SettingDestination.kt'
+nav_xml = main/'res/navigation/mobile_navigation.xml'
+ja_rel_strings = main/'res/values-ja/release_notes_strings.xml'
+
+after(main_act, 'super.onCreate(savedInstanceState)', '        lab.sumire.LabSettingsBinder.ensureMigrated(applicationContext)')
+after(setting_home, '        renderGboardCategoryRows()', '        lab.sumire.LabSettingsBinder.attachHomeQuickTools(requireContext(), binding.settingHomeContent)')
+after(async_pref, 'onPreferencesReady(savedInstanceState, rootKey)', '            lab.sumire.LabSettingsBinder.attach(this, preferenceScreen)')
+after(async_pref, 'onPreferencesReady(null, rootKey)', '                lab.sumire.LabSettingsBinder.attach(this@AsyncPreferenceFragment, preferenceScreen)')
+replace(nav_xml, '</navigation>', '''    <fragment
+        android:id="@+id/labStatsFragment"
+        android:name="lab.sumire.LabStatsFragment"
+        android:label="入力統計" />
+</navigation>''')
+replace(setting_dest, '''            add(
+                route(
+                    key = "setting_route_advanced",''', '''            add(
+                destination(
+                    key = "setting_route_lab_statistics",
+                    title = "入力統計",
+                    summary = "打鍵数、全キーの使用頻度、処理速度",
+                    category = SettingCategory.APP_INFO,
+                    keywords = listOf("statistics", "keyusage", "統計", "打鍵"),
+                    destinationId = R.id.labStatsFragment,
+                    iconRes = CoreR.drawable.keyboard_24px,
+                )
+            )
+            add(
+                route(
+                    key = "setting_route_advanced",''')
+replace(ja_rel_strings, '<string name="settings_gboard_cat_advanced">詳細設定</string>',
+        '<string name="settings_gboard_cat_advanced">高度な設定</string>')
 
 # Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
 for obj, hw, fw in [
@@ -188,7 +227,11 @@ replace(ime,
         val inputViewHeight = contentKeyboardHeight + systemBottomInset''',
     '''        val reclaimedBottom = if (!isFloating && !isSymbol) labReclaimedBottomPx() else 0
         val effectiveBottomInset = if (!isFloating && !isSymbol) labEffectiveBottomPadding() else systemBottomInset
-        val heightPx = geometryHeight(activeGeometryView, geometry, baseHeightPx + reclaimedBottom, candidateAreaHeight + dockedCandidateChromeHeight)
+        val adjustedBaseHeight = if (!isFloating && !isSymbol) {
+            val numberRowOn = qwertyShowNumberButtonsPreference == true
+            lab.sumire.BottomInsetPolicy.effectiveKeyboardHeightPx(baseHeightPx, reclaimedBottom, numberRowOn, resources.displayMetrics.density)
+        } else baseHeightPx
+        val heightPx = geometryHeight(activeGeometryView, geometry, adjustedBaseHeight, candidateAreaHeight + dockedCandidateChromeHeight)
         val baseKeyboardHeight = heightPx + candidateAreaHeight
         val contentKeyboardHeight = if (floatingCandidateSurfaceActive) {
             heightPx
@@ -235,12 +278,37 @@ if _ime_txt.count(pw_old) != 2:
     raise RuntimeError(f"{ime}: expected 2 passwordTypes blocks, found {_ime_txt.count(pw_old)}")
 ime.write_text(_ime_txt.replace(pw_old, pw_new))
 
-# Faster, Lab-configurable QWERTY long-press timeout (default 200ms vs upstream 300ms).
+# Faster, Lab-configurable QWERTY long-press timeout (default 200ms vs upstream 300ms) + optional Q..P digit long-press toggle.
 replace(q,'            delay(longPressTimeout)','''            val labPrefs = context.getSharedPreferences("lab01", 0)
             val effectiveLongPress = if (labPrefs.getBoolean("enabled", true)) {
                 labPrefs.getInt("longPressMs", 200).coerceIn(120, 400).toLong()
             } else longPressTimeout
             delay(effectiveLongPress)''')
+replace(q,'''                val info = getVariationInfo(qwertyKey)
+                val hasVariations = info != null && !info.variations.isNullOrEmpty()
+                val isSpecialLongPressKey = qwertyKey in longPressEnabledKeys
+                if (hasVariations) {
+                    if (independentMultiTouchForCurrentGesture && variationPopup?.isShowing == true) return@launch
+                    clearPendingQwertyGlideCandidateForLongPress(pointerId)
+                    qwertyKeyListener?.onLongPressQWERTYKey(qwertyKey)
+                    if (independentMultiTouchForCurrentGesture && pointerButtonMap[pointerId] !== view) return@launch
+                    info?.variations?.let { showVariationPopup(view, it) }''','''                val info = getVariationInfo(qwertyKey)
+                val isTopAlphaRow = qwertyKey in setOf(
+                    QWERTYKey.QWERTYKeyQ, QWERTYKey.QWERTYKeyW, QWERTYKey.QWERTYKeyE, QWERTYKey.QWERTYKeyR, QWERTYKey.QWERTYKeyT,
+                    QWERTYKey.QWERTYKeyY, QWERTYKey.QWERTYKeyU, QWERTYKey.QWERTYKeyI, QWERTYKey.QWERTYKeyO, QWERTYKey.QWERTYKeyP
+                )
+                val suppressQpDigits = isTopAlphaRow && labPrefs.getBoolean("enabled", true) && !labPrefs.getBoolean("qpLongPressDigits", true)
+                val filteredVariations = info?.variations?.let { list ->
+                    if (suppressQpDigits) list.filterNot { it in '0'..'9' || it in '\\uFF10'..'\\uFF19' } else list
+                }
+                val hasVariations = !filteredVariations.isNullOrEmpty()
+                val isSpecialLongPressKey = qwertyKey in longPressEnabledKeys
+                if (hasVariations) {
+                    if (independentMultiTouchForCurrentGesture && variationPopup?.isShowing == true) return@launch
+                    clearPendingQwertyGlideCandidateForLongPress(pointerId)
+                    qwertyKeyListener?.onLongPressQWERTYKey(qwertyKey)
+                    if (independentMultiTouchForCurrentGesture && pointerButtonMap[pointerId] !== view) return@launch
+                    filteredVariations?.let { showVariationPopup(view, it) }''')
 
 # Keep half-width ASCII 0-9, '.', ',' when selected from QWERTY long-press variations in Japanese mode;
 # in password fields always route directly to handleTap with half-width ASCII.
@@ -650,11 +718,15 @@ if abi == 'x86_64':
             }
         },350L)
 ''')
-    after(target/'LabActivity.kt','view.setPadding(safe.left,safe.top,safe.right,maxOf(safe.bottom,ime.bottom))','''
-                android.util.Log.i("LabTestInsets","${safe.top} ${safe.bottom} ${ime.bottom}")
+    after(main_act,'''            view.updatePadding(
+                left = bars.left,
+                top = bars.top,
+                right = bars.right,
+                bottom = bars.bottom,
+            )''','''            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            android.util.Log.i("LabTestInsets","${bars.top} ${bars.bottom} ${ime.bottom}")
 ''')
-    after(target/'LabActivity.kt','contentDescription="Lab input"','''
-            addTextChangedListener(object:android.text.TextWatcher{
+    after(target/'LabSettingsBinder.kt','contentDescription = "Lab input"','''            addTextChangedListener(object:android.text.TextWatcher{
                 override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
                 override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {}
                 override fun afterTextChanged(s:android.text.Editable?) {
@@ -668,6 +740,9 @@ if abi == 'x86_64':
                 }
             })
 ''')
+    after(root/'symbol_keyboard/src/main/java/com/kazumaproject/symbol_keyboard/CustomSymbolKeyboardView.kt',
+          '        clipboardGroupTabRow.removeAllViews()',
+          '        android.util.Log.i("LabTestKey", "builtin-clipboard-tabs " + tabs.joinToString("|") { it.label })')
 
 replace(ime,'''private fun convertScreenQwerty(converter: RomajiKanaConverter, text: String): String =
         if (isDefaultRomajiHenkanMap) converter.convertQWERTYZenkaku(text)

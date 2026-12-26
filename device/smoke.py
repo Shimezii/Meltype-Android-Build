@@ -275,12 +275,12 @@ if len(sys.argv)>1:
     long_press_xy(keys['p'])
     long_press_xy(keys['p'])
     expect('100')
-    assert 'numstrip-active 100' in events(), events()[-1200:]
+    assert 'numstrip-active 100' not in events(), '1-tap number strip should default OFF in 0.17.0'
     if kuten_hits:
         long_press_xy(kuten_hits[-1])
         long_press_xy(keys['t'])
         expect('100.5')
-    print('PASS QWERTY long-press 100 / 100.5, 1-tap number bar, and globe key removed',flush=True)
+    print('PASS QWERTY long-press 100 / 100.5, 1-tap number bar default OFF, and globe key removed',flush=True)
 
     # Password field (TYPE_CLASS_TEXT | TYPE_TEXT_VARIATION_PASSWORD = 0x81):
     # Q-P long-press digits and 123 number keyboard must work while Lab stays strictly OFF.

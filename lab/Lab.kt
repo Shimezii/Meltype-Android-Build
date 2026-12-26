@@ -204,7 +204,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         finally { LabMetrics.record(android.os.SystemClock.elapsedRealtimeNanos()-begin) }
     }
     fun showNumberStrip(input:String)=statelessAllowed && prefs.getBoolean("enabled",true) &&
-        prefs.getBoolean("numStrip",true) && NumberStrip.shouldShow(input)
+        prefs.getBoolean("numStrip",NumberStrip.DEFAULT_ENABLED) && NumberStrip.shouldShow(input)
     fun numberStripCandidates(input:String, base:List<Candidate>):List<Candidate>{
         val strip=NumberStrip.ITEMS.map { digit ->
             Candidate(string=digit,type=9,length=input.length.toUByte(),score=4000,yomi=input,sourceId=NumberStrip.SOURCE_ID)

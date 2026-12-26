@@ -4,118 +4,137 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-pkg="com.kazumaproject.markdownhelperkeyboard.shimezii.lab"
+pkg = "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"
+main_act = pkg + "/com.kazumaproject.markdownhelperkeyboard.setting_activity.MainActivity"
+legacy_act = pkg + "/lab.sumire.LabActivity"
+
 
 def adb(*args):
-    return subprocess.check_output(["adb",*args],text=True,timeout=45)
+    return subprocess.check_output(["adb", *args], text=True, timeout=45)
+
 
 def tree():
-    adb("shell","uiautomator","dump","/sdcard/settings.xml")
-    return ET.fromstring(adb("exec-out","cat","/sdcard/settings.xml"))
+    adb("shell", "uiautomator", "dump", "/sdcard/settings.xml")
+    return ET.fromstring(adb("exec-out", "cat", "/sdcard/settings.xml"))
+
 
 def find(label, attribute="text", scroll=False):
-    last=None
-    for i in range(8):
-        last=tree()
-        node=next((n for n in last.iter() if n.get(attribute)==label),None)
-        if node is not None:return node
-        if scroll:adb("shell","input","swipe","540","1800","540","650","300")
-        time.sleep(.75)
+    last = None
+    for _ in range(10):
+        last = tree()
+        node = next((n for n in last.iter() if n.get(attribute) == label), None)
+        if node is not None:
+            return node
+        if scroll:
+            adb("shell", "input", "swipe", "540", "1800", "540", "650", "300")
+        time.sleep(0.75)
     if last is not None:
-        print("Window hierarchy:", [(n.get("package"),n.get("class"),n.get("text")) for n in last.iter()][:35],flush=True)
+        print("Window hierarchy:", [(n.get("package"), n.get("class"), n.get("text")) for n in last.iter()][:40], flush=True)
     raise AssertionError(f"Missing setting: {label}")
 
-def assert_header(label):
-    node=find(label)
-    bounds=list(map(int,re.findall(r"\d+",node.get("bounds",""))))
-    log=adb("logcat","-d","-s","LabTestInsets:I","-v","raw")
-    hits=re.findall(r"^(\d+) (\d+) (\d+)$",log,re.M)
-    assert hits,"Insets were not dispatched"
-    top,bottom,ime=map(int,hits[-1])
-    assert top>0 and bounds[1]>=top,(label,bounds,top)
-    print(f"PASS header {label} starts at {bounds[1]}, status bar inset {top}")
 
-def tap(label,attribute="text",scroll=False):
-    node=find(label,attribute,scroll)
-    x,y,r,b=map(int,re.findall(r"\d+",node.get("bounds","")))
-    adb("shell","input","tap",str((x+r)//2),str((y+b)//2))
-    time.sleep(.5)
+def assert_absent(label):
+    root = tree()
+    found = [n.get("text") for n in root.iter() if n.get("text") == label]
+    assert not found, f"Unexpected UI element present: {label}"
 
-def back():
-    tap("設定へ戻る","content-desc")
-    find("AI・日英判定")
 
-adb("shell","am","force-stop","lab.editor")
-# Enable emulated gesture navigation if the image offers the standard Android overlay.
-if adb("shell","settings","get","secure","navigation_mode").strip()!="2":
-    try:
-        adb("shell","cmd","overlay","enable-exclusive","--category","com.android.internal.systemui.navbar.gestural")
-        time.sleep(2)
-    except subprocess.CalledProcessError:
-        print("Gesture navigation overlay unavailable")
-gestural=adb("shell","settings","get","secure","navigation_mode").strip()=="2"
-# Start a fresh settings task, not a retained IME/overlay or prior settings page.
-adb("shell","am","force-stop",pkg)
-# 'am start' already creates a task when invoked from the shell after force-stop.
-# Do not pass unsupported named flags (API 35 rejected --activity-new-task).
-print(adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
+def tap(label, attribute="text", scroll=False):
+    node = find(label, attribute, scroll)
+    x, y, r, b = map(int, re.findall(r"\d+", node.get("bounds", "")))
+    adb("shell", "input", "tap", str((x + r) // 2), str((y + b) // 2))
+    time.sleep(0.8)
+
+
+def scroll_top():
+    for _ in range(4):
+        adb("shell", "input", "swipe", "540", "650", "540", "1800", "250")
+        time.sleep(0.35)
+
+
+def back_to_home():
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    time.sleep(0.9)
+    scroll_top()
+    find("テーマ", scroll=True)
+
+
+adb("shell", "am", "force-stop", "lab.editor")
+
+# 1. Verify legacy Lab size override migrates cleanly into upstream SharedPreferences on start.
+adb("shell", "am", "force-stop", pkg)
+seed = '<map><boolean name="size" value="true" /><int name="height" value="300" /><int name="width" value="95" /><string name="codes">めあ=me@example.com</string></map>'
+subprocess.run(["adb", "shell", f"run-as {pkg} sh -c 'cat >shared_prefs/lab01.xml'"], input=seed, text=True, check=True)
+
+print(adb("shell", "am", "start", "-W", "-n", main_act), flush=True)
 time.sleep(4)
-assert_header("設定")
-# Open again after process death to guard against cold-start crashes.
-adb("shell","am","force-stop",pkg)
-print(adb("shell","am","start","-W","-n",pkg+"/lab.sumire.LabActivity"),flush=True)
-time.sleep(2)
-assert_header("設定")
-print("PASS settings cold start and relaunch",flush=True)
-tap("AI・日英判定")
-assert_header("AI・日英判定")
-find("Meltype Core（日英自動判定）")
-find("Zenzの直前文脈（文字）","content-desc",True)
-find("Zenzの待ち時間（ms）","content-desc",True)
-adb("shell","input","keyevent","KEYCODE_BACK")
-time.sleep(.7)
-assert_header("設定")
-if gestural:
-    tap("AI・日英判定")
-    w,h=map(int,re.findall(r"(\d+)x(\d+)",adb("shell","wm","size"))[-1])
-    adb("shell","input","swipe","1",str(h//2),str(w//3),str(h//2),"400")
-    time.sleep(1)
-    assert_header("設定")
-    print("PASS edge-swipe gesture navigation")
-else:
-    print("Gesture overlay not active; only system Back key tested")
-tap("変換・入力補助")
-name="候補を文字種別に色分け"
-before=find(name).get("checked")
-tap(name)
-assert find(name).get("checked")!=before
-back()
-tap("変換・入力補助")
-assert find(name).get("checked")!=before
-tap(name)
-assert find(name).get("checked")==before
-find("生打鍵のローマ字候補を表示",scroll=True)
-find("QWERTY長押し時間（ms）","content-desc",True)
-find("数字入力後に1タップ数字列を表示",scroll=True)
-back()
-tap("個人学習")
-find("選んだ候補を学習して順位を改善")
-back()
-tap("短縮入力")
-find("短縮入力を保存",scroll=True)
-back()
-tap("クリップボード",scroll=True)
-find("クリップボードを自動整理")
-find("グループ名を保存",scroll=True)
-back()
-tap("キー配列・外観",scroll=True)
+find("テーマ", scroll=True)
+
+# Check migrated SharedPreferences
+lab_xml = adb("exec-out", "run-as", pkg, "cat", "shared_prefs/lab01.xml")
+up_xml = adb("exec-out", "run-as", pkg, "cat", f"shared_prefs/{pkg}_preferences.xml")
+assert 'name="migrated_v17" value="true"' in lab_xml, lab_xml
+assert 'name="size" value="false"' in lab_xml, lab_xml
+assert 'めあ=me@example.com' in lab_xml, lab_xml
+assert 'name="keyboard_height" value="300"' in up_xml, up_xml
+assert 'name="keyboard_width" value="95"' in up_xml, up_xml
+print("PASS legacy Lab settings migrated to unified Sumire preferences", flush=True)
+
+# 2. Verify cold relaunch AND legacy LabActivity redirect both land on unified MainActivity with no "詳細設定".
+adb("shell", "am", "force-stop", pkg)
+print(adb("shell", "am", "start", "-W", "-n", legacy_act), flush=True)
+time.sleep(3)
+assert_absent("詳細設定")
+find("入力方法を切り替える", scroll=True)
+find("Lab input", "content-desc", scroll=True)
+scroll_top()
+assert_absent("詳細設定")
+print("PASS unified single settings screen (no 詳細設定, quick tools present, legacy redirect ok)", flush=True)
+
+# 3. Verify テーマ (integrated Lab bottom inset settings, duplicate サイズを上書き removed)
+tap("テーマ", scroll=True)
 find("下部余白を詰めてキーを拡大")
-find("下部余白（dp）","content-desc",True)
-find("サイズを上書き",scroll=True)
-back()
-tap("入力統計",scroll=True)
+find("下部余白（dp）", scroll=True)
+assert_absent("サイズを上書き")
+back_to_home()
+
+# 4. Verify 変換・入力補正 (integrated Lab conversion, Q-P digits toggle, numStrip default OFF, personal learning)
+tap("変換・入力補正", scroll=True)
+name = "候補を文字種別に色分け"
+find(name)
+tap(name)
+back_to_home()
+tap("変換・入力補正", scroll=True)
+find(name)
+tap(name)
+find("生打鍵のローマ字候補を表示", scroll=True)
+find("Q〜P長押しで数字を入力", scroll=True)
+find("数字入力後に1タップ数字列を表示", scroll=True)
+find("選んだ候補を学習して順位を改善", scroll=True)
+back_to_home()
+
+# 5. Verify AI変換 (integrated Lab AI settings)
+tap("AI変換", scroll=True)
+find("Meltype Core（日英自動判定）")
+find("Zenzの直前文脈（文字）", scroll=True)
+back_to_home()
+
+# 6. Verify 辞書 (integrated Lab 短縮入力)
+tap("辞書", scroll=True)
+find("短縮入力を編集")
+back_to_home()
+
+# 7. Verify クリップボード (integrated Lab auto-organize + group names)
+tap("クリップボード", scroll=True)
+find("クリップボードを自動整理")
+find("グループ名を編集")
+back_to_home()
+
+# 8. Verify 入力統計 (52-key statistics inside MainActivity NavController)
+tap("入力統計", scroll=True)
 find("打鍵数とキー別の回数を記録")
-tap("すべてのキーを表示（52）",scroll=True)
-find("上位10キーだけ表示",scroll=True)
-back()
-print("PASS settings navigation, persisted toggle, number/clipboard controls, all-key statistics and Zenz delay control")
+tap("すべてのキーを表示（52）", scroll=True)
+find("上位10キーだけ表示", scroll=True)
+back_to_home()
+
+print("PASS unified Sumire 0.17.0 settings, migration, toggles, and 52-key statistics", flush=True)

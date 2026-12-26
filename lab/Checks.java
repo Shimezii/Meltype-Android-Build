@@ -277,6 +277,30 @@ public class Checks {
         assert MixedWords.suggest("えふの","efuno",java.util.List.of("えふの"),miniLoan::contains).isEmpty();
         assert MixedWords.suggest("しーを","si-wo",java.util.List.of("しーを"),miniLoan::contains).isEmpty();
 
+        // 0.17.0: NumberStrip defaults to OFF, BottomInsetPolicy protects 5-row number bar height,
+        // and LabSettingsMigration migrates legacy size override once without resetting other settings.
+        assert !NumberStrip.DEFAULT_ENABLED;
+        assert BottomInsetPolicy.minKeyboardHeightPx(false, 2.625f) == Math.round(4 * 44 * 2.625f);
+        assert BottomInsetPolicy.minKeyboardHeightPx(true, 2.625f) == Math.round(5 * 44 * 2.625f);
+        assert BottomInsetPolicy.effectiveKeyboardHeightPx(480, 0, true, 2.625f) == BottomInsetPolicy.minKeyboardHeightPx(true, 2.625f);
+        assert BottomInsetPolicy.effectiveKeyboardHeightPx(700, 42, true, 2.625f) == 742;
+        java.util.Map<String, Object> labMap = new java.util.HashMap<>();
+        java.util.Map<String, Object> upMap = new java.util.HashMap<>();
+        labMap.put("size", true);
+        labMap.put("height", 310);
+        labMap.put("width", 92);
+        labMap.put("codes", "めあ=me@example.com");
+        assert LabSettingsMigration.migrate(LabSettingsMigration.mapStore(labMap), LabSettingsMigration.mapStore(upMap));
+        assert Integer.valueOf(310).equals(upMap.get("keyboard_height"));
+        assert Integer.valueOf(92).equals(upMap.get("keyboard_width"));
+        assert Boolean.FALSE.equals(labMap.get("size"));
+        assert Boolean.TRUE.equals(labMap.get(LabSettingsMigration.MIGRATED_KEY));
+        assert "めあ=me@example.com".equals(labMap.get("codes"));
+        // Idempotent on second run.
+        upMap.put("keyboard_height", 260);
+        assert !LabSettingsMigration.migrate(LabSettingsMigration.mapStore(labMap), LabSettingsMigration.mapStore(upMap));
+        assert Integer.valueOf(260).equals(upMap.get("keyboard_height"));
+
         if(args.length>0){
             ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
             assert indexFull.size()>100000;
