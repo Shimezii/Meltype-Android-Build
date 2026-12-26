@@ -25,13 +25,17 @@ def _match_set(label):
 def find(label, attribute="text", scroll=False):
     targets = _match_set(label)
     last = None
-    for _ in range(10):
+    steps = 12 if scroll else 6
+    for i in range(steps):
         last = tree()
         node = next((n for n in last.iter() if n.get(attribute) in targets), None)
         if node is not None:
             return node
         if scroll:
-            adb("shell", "input", "swipe", "540", "1800", "540", "650", "300")
+            if i < 6:
+                adb("shell", "input", "swipe", "540", "1600", "540", "1050", "450")
+            else:
+                adb("shell", "input", "swipe", "540", "1050", "540", "1600", "450")
         time.sleep(0.75)
     if last is not None:
         print("Window hierarchy:", [(n.get("package"), n.get("class"), n.get("text")) for n in last.iter()][:45], flush=True)
