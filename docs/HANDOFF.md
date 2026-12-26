@@ -2,6 +2,12 @@
 
 以下は前のスレッドからの引き継ぎです。既に完了した作業は繰り返さず、現状を確認し、次の作業から再開してください。
 
+## 0.18.0 の追加作業（2026-12-26）
+- 最新成功版：0.18.0-lab / versionCode 1136、コードコミット `8b3b7143d1cff9bd8cfa9027b3cd71a491dd571e`。詳細レポート：[docs/REPORT-0.18.0.md](REPORT-0.18.0.md)。
+- [Actions 51899844072](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51899844072) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.18.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/Sumire-Lab-0.18.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/SHA256SUMS.txt) / [Sumire-Lab-0.18.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/Sumire-Lab-0.18.0-REPORT.md)。実機は未確認。
+- キーボード高さ変更不具合を修正：`IMEService.kt` の `OnSharedPreferenceChangeListener` で `qwerty_keyboard_*_preference` → `independent_keyboard_size_romaji_*` を即時同期し、`LabSettingsMigration.java` の移行先を実キーへ修正＋`0.17.0` 取りこぼし値の `migrated_v18` 回収、`BottomInsetPolicy.MIN_ROW_HEIGHT_DP` を `44→34dp` へ緩和。API 35 エミュレーターで `190dp=498px` → `320dp=840px`（`+342px`）を実測確認。
+- 内蔵クリップボード UI を簡素化：上部トグル行（`category_tab_layout`）と下部アイコンバー（`bottom_bar`）を非表示化し、`36dp` の 1 行トップバー（左端 `←` 戻る＋横スクロールグループタブ）と圧縮見出し・カード余白へ変更。履歴 ON/OFF トグル（`clipboard_history_preference`）は設定画面の `クリップボード` カテゴリへ集約。
+
 ## 0.17.0 の追加作業（2026-12-26）
 - 最新成功版：0.17.0-lab / versionCode 1130、コードコミット `8053b98fed90141f2f87df235590879ad9520b3c`。詳細レポート：[docs/REPORT-0.17.0.md](REPORT-0.17.0.md)。
 - [Actions 51884785752](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51884785752) の全ジョブ成功。Release に 3 ファイル公開：[Sumire-Lab-0.17.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/Sumire-Lab-0.17.0.apk) / [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/SHA256SUMS.txt) / [Sumire-Lab-0.17.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.17.0-1130/Sumire-Lab-0.17.0-REPORT.md)。実機は未確認。

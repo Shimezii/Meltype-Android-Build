@@ -32,7 +32,8 @@
 
 ## 4. 単体テスト／エミュレーター検証結果
 - **単体テスト（`lab/Checks.java`）**: PASS（`LabSettingsMigration` 実キー移行・v18回収・冪等性、`BottomInsetPolicy` 34dp/行下限、`NumberStrip` 既定OFF、`KeyUsage` 52キー互換、`RomajiShape`、`MixedWords`、`ClipboardClassifier`、発音索引39語）。
-- **エミュレーター（API 35 x86_64）**: （CI 完了後に結果を追記）
+- **エミュレーター（API 35 x86_64）**: PASS（統合設定画面・旧 `LabActivity` リダイレクト・実キー移行・クリップボード履歴トグル・52キー統計・パスワード欄 `inputType=0x81` 数字入力と保護・地球儀キー非表示・既存回帰すべて）
+  - **キーボード高さ変更の実測**: `190dp` → `heightPx=498` (`basePx=498`), `320dp` → `heightPx=840` (`basePx=840`), 差分 `+342px`（PASS）
 
 ## 5. 実機で未確認の項目
 - 実機（POCO F9 Ultra / Android 16）での `0.17.0` からの上書き更新および高さ変更の体感
@@ -40,5 +41,11 @@
 - 実機の各種アプリ（WebView・銀行アプリ等）のパスワード欄での数字行／長押し入力挙動
 
 ## 6. CI ビルド・公開メタデータ
-- **versionName / versionCode**: `0.18.0-lab` / （CI 完了後に追記）
-- **コミット / Actions URL / APK SHA-256 / Release URL**: （CI 完了後に追記）
+- **versionName / versionCode**: `0.18.0-lab` / `1136`
+- **コードコミット**: `8b3b7143d1cff9bd8cfa9027b3cd71a491dd571e`
+- **Actions URL**: [Run 51899844072](https://github.com/Shimezii/Meltype-Android-Build/actions/runs/51899844072)（`signing-ready` 4s / `build (arm64-v8a)` 16m54s / `build (x86_64)` 39m28s / `publish` 27s / `direct-apk` 24s、全ジョブ成功）
+- **APK SHA-256**: `67b6bfbfac68300c8e0ec7b5938a5ce50d4329e1c4abfda93ddfd912f9a9a62d`
+- **Release**: [sumire-lab-0.18.0-1136](https://github.com/Shimezii/Meltype-Android-Build/releases/tag/sumire-lab-0.18.0-1136)
+  1. [Sumire-Lab-0.18.0.apk](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/Sumire-Lab-0.18.0.apk)（237,442,179 bytes）
+  2. [SHA256SUMS.txt](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/SHA256SUMS.txt)（88 bytes）
+  3. [Sumire-Lab-0.18.0-REPORT.md](https://github.com/Shimezii/Meltype-Android-Build/releases/download/sumire-lab-0.18.0-1136/Sumire-Lab-0.18.0-REPORT.md)（6,276 bytes、再取得バイト一致確認済み）
