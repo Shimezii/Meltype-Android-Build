@@ -20,6 +20,25 @@ public final class CandidateGuard {
         "から", "まで", "より", "です", "だ", "ね", "よ", "な", "って"
     );
 
+    // Common grammatical and everyday forms normally written in kana.
+    private static final Set<String> NATURAL_KANA = Set.of(
+        "など", "などの", "などが", "などを", "などに", "などで", "などと", "などは",
+        "こうして", "そうして", "どうして", "こうした", "そうした", "どうした",
+        "できる", "できない", "できた", "できます", "できて", "できれば",
+        "こと", "ことが", "ことを", "ことに", "ことは", "もの", "ため", "ために",
+        "ほう", "ほうが", "よう", "ように", "ような", "ようです", "とき", "ところ",
+        "いろいろ", "とりあえず", "なるほど", "おすすめ", "ありがとう", "よろしく",
+        "すみません", "ください", "いただく", "いただきます", "あり", "なし",
+        "それ", "これ", "あれ", "どれ", "こちら", "そちら", "ここ", "そこ",
+        "でも", "また", "ただ", "かな", "けど", "そして", "しかし", "なので",
+        "という", "って", "について", "として", "したい", "して", "しない",
+        "もっと", "まだ", "すでに", "なるべく", "わかる", "わかった", "わからない"
+    );
+
+    public static boolean preferKana(String input) {
+        return input != null && input.matches("[ぁ-ゖー]+") && NATURAL_KANA.contains(input);
+    }
+
     private CandidateGuard() {}
 
     /** True when the candidate contains only Japanese characters (hiragana/katakana/kanji/prolonged) and no Latin. */
@@ -141,6 +160,12 @@ public final class CandidateGuard {
             // Check if exact katakana of input exists in convertedJp (e.g. "アイコン" for "あいこん", "アイコンが" for "あいこんが")
             // When forced AI* splits existed at the front of base, normal convertedJp is already promoted to index 0!
             // Keep top 1 normal Japanese candidate at index 0 strictly.
+            boolean plainKana = input.matches("[ぁ-ゖー]+");
+            // Preserve a good upstream literal choice; common kana forms should not
+            // be converted merely because a kanji/katakana alternative exists.
+            if (plainKana && (preferKana(input) || (!baseStrings.isEmpty() && input.equals(baseStrings.get(0))))) {
+                out.add(input);
+            }
             out.add(convertedJp.get(0));
 
             // Allow up to MAX_UPPER_LAB_WITH_JP strong Lab candidates (excluding forced AI splits)
@@ -161,6 +186,10 @@ public final class CandidateGuard {
             for (int i = 0; i < upperLabCap; i++) {
                 out.add(filteredStrong.get(i));
             }
+
+            // Keep the original reading directly reachable, even when the upstream
+            // provider did not generate it or the learned ranking prefers kanji.
+            if (plainKana) out.add(input);
 
             // Add all remaining normal Japanese conversions, other base candidates, and hiragana echo
             for (int i = 1; i < convertedJp.size(); i++) out.add(convertedJp.get(i));
@@ -185,9 +214,16 @@ public final class CandidateGuard {
         if (!baseStrings.isEmpty()) {
             out.add(baseStrings.get(0));
         }
+        if (isKanaInput && !isNonRomaji && input.matches("[ぁ-ゖー]+") && preferKana(input)) {
+            LinkedHashSet<String> kanaFirst = new LinkedHashSet<>();
+            kanaFirst.add(input);
+            kanaFirst.addAll(out);
+            out = kanaFirst;
+        }
         for (String w : strongLab) {
             if (w != null && !w.isEmpty() && !w.equals(input)) out.add(w);
         }
+        if (isKanaInput && !isNonRomaji && input.matches("[ぁ-ゖー]+")) out.add(input);
         for (String w : weakLab) {
             if (w != null && !w.isEmpty() && !w.equals(input)) out.add(w);
         }

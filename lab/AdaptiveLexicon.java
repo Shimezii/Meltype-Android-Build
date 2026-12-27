@@ -21,9 +21,29 @@ public final class AdaptiveLexicon {
             s.codePoints().allMatch(c->Character.isLetter(c)||c==' '||c=='ー');
     }
     private static boolean roman(String s){return s.matches("[a-z]{1,48}");}
+    // Only remove a grammatical suffix when both reading and surface agree and
+    // the remaining surface is a single uninterrupted kanji/kana/Latin stem.
+    // Inflected forms (読んで, 見て, まで, etc.) remain intact.
+    public static String[] learningUnit(String reading,String word){
+        if(reading==null||word==null)return new String[]{reading,word};
+        String r=Words.normalize(reading);
+        for(String suffix:new String[]{"について","として","からの","までの","での","への","との","から","まで","で","が","を","に","の","は","へ","と","も","や"}){
+            if(!r.endsWith(suffix)||!word.endsWith(suffix))continue;
+            String stem=word.substring(0,word.length()-suffix.length());
+            String yomi=r.substring(0,r.length()-suffix.length());
+            // No arbitrary cuts of hiragana, conjugations, or multiword phrases.
+            if(yomi.length()<2 || !yomi.matches("[ぁ-ゖー]+") ||
+                    !stem.matches("[\\p{IsHan}ァ-ヺーA-Za-z]+") ||
+                    stem.matches("[A-Za-z]{1}") || stem.matches("[ァ-ヺー]{1}"))continue;
+            return new String[]{yomi,stem};
+        }
+        return new String[]{r,word};
+    }
     public synchronized void learn(String reading,String raw,String word,String previous){
         if(!valid(reading)||!valid(word))return;
-        reading=Words.normalize(reading);
+        String[] unit=learningUnit(reading,word);
+        if(!unit[1].equals(word))raw="";
+        reading=unit[0];word=unit[1];
         raw=Words.normalize(raw==null?"":raw);
         if(!roman(raw))raw="";
         if(!valid(previous))previous="";
@@ -83,7 +103,8 @@ public final class AdaptiveLexicon {
                 int count=in.readInt(),cn=in.readInt();
                 if(!valid(r)||(!a.isEmpty()&&!roman(a))||!valid(w)||(!c.isEmpty()&&!valid(c))||
                     count<1||count>30||cn<0||cn>30)throw new IOException("entry");
-                model.entries.add(new Entry(r,a,w,c,count,cn));
+                String[] unit=learningUnit(r,w);
+                model.entries.add(new Entry(unit[0],unit[1].equals(w)?a:"",unit[1],c,count,cn));
             }
             if(in.read()!=-1)throw new IOException("trailing");
         }

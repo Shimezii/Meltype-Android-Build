@@ -71,7 +71,7 @@ object LabSettingsBinder {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         box.addView(TextView(context).apply {
-            text = "Sumire Lab 0.20.0"
+            text = "Sumire Lab 0.21.0"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary, 0xFF245896.toInt()))
@@ -226,10 +226,77 @@ object LabSettingsBinder {
             ctx, cat, prefs, "realtime", "日英の判定を入力欄に反映", true,
             "オフにすると候補表示のみになります。"
         )
+        cat.addPreference(Preference(ctx).apply {
+            key = "lab_ui_nazuna_guide"
+            title = "Nazuna 大型モデルの使い方"
+            summary = "Small Q8（85 MiB）などを外部GGUFとして使用できます"
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                AlertDialog.Builder(ctx)
+                    .setTitle("Nazuna 外部モデル")
+                    .setMessage("推奨: nazuna-small-q8_0.gguf（85 MiB）。取得後、Nazuna → モデルの読み込み元 → 外部モデルを選択。遅い場合は内蔵XSmallに戻せます。通常入力用と汎用AI用のモデルは互換ではありません。")
+                    .setNegativeButton("閉じる", null)
+                    .setPositiveButton("配布ページ") { _, _ ->
+                        runCatching {
+                            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://huggingface.co/KazumaNaka/nazuna/tree/main/gguf")))
+                        }.onFailure { Toast.makeText(ctx, "ブラウザを開けませんでした", Toast.LENGTH_SHORT).show() }
+                    }.show()
+                true
+            }
+        })
+        cat.addPreference(Preference(ctx).apply {
+            key = "lab_ui_prompt_builder"
+            title = "プロンプト作成"
+            summary = "依頼・条件・確認事項を整理してコピー（オフライン）"
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                showPromptBuilder(ctx)
+                true
+            }
+        })
         addSlider(
             ctx, cat, prefs, "zenzLeftContext", "Zenzの直前文脈（文字）", 8, 64, 32,
             "入力中の読みを除く直前文脈を端末内で参照します。"
         )
+    }
+
+    private fun showPromptBuilder(ctx: Context) {
+        val modes = arrayOf("質問・調査", "開発・修正", "比較・判断", "文章の改善")
+        AlertDialog.Builder(ctx).setTitle("用途を選択").setItems(modes) { _, mode ->
+            val pad = (18 * ctx.resources.displayMetrics.density).toInt()
+            val box = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad / 2, pad, 0)
+            }
+            fun field(label: String): EditText = EditText(ctx).apply {
+                hint = label
+                minLines = 2
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                isSaveEnabled = false
+                filters = arrayOf(InputFilter.LengthFilter(4000))
+                box.addView(this)
+            }
+            val task = field("依頼・聞きたいこと")
+            val context = field("背景・現在の状況（任意）")
+            val constraints = field("条件・希望（任意）")
+            AlertDialog.Builder(ctx).setTitle(modes[mode])
+                .setView(ScrollView(ctx).apply { addView(box) })
+                .setNegativeButton("キャンセル", null)
+                .setPositiveButton("コピー") { _, _ ->
+                    val prompt = PromptTemplates.build(mode, task.text.toString(), context.text.toString(), constraints.text.toString())
+                    if (prompt.isBlank()) {
+                        Toast.makeText(ctx, "依頼を入力してください", Toast.LENGTH_SHORT).show()
+                    } else {
+                        ctx.getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(
+                            android.content.ClipData.newPlainText("Prompt", prompt))
+                        Toast.makeText(ctx, "プロンプトをコピーしました", Toast.LENGTH_SHORT).show()
+                    }
+                }.show()
+        }.setNegativeButton("キャンセル", null).show()
     }
 
     private fun bindConversionAndLearning(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
@@ -277,7 +344,7 @@ object LabSettingsBinder {
         )
         addSwitch(
             ctx, learn, prefs, "adaptive", "端末内の学習から候補を生成", true,
-            "明示的に選んだ読みと候補を最大256組、端末内に暗号化保存します。"
+            "明示的に選んだ読みと候補を最大256組、端末内に暗号化保存します。単純な助詞付きの語は語幹を学習します。"
         )
         addSwitch(
             ctx, learn, prefs, "learn", "タップ位置を学習して境界を補正", false,
@@ -307,7 +374,7 @@ object LabSettingsBinder {
         val cat = addCategory(ctx, screen, "Lab 短縮入力", -10, true)
         fun countSummary(): String {
             val n = (prefs.getString("codes", "") ?: "").lines().count { it.isNotBlank() }
-            return "メールアドレス・定型文を「よみ=候補」で登録（現在 ${n} 件 / 最大100件）"
+            return "メールアドレス・定型文を「よみ=候補」で登録（現在 ${n} 件 / 最大1000件）"
         }
         val item = Preference(ctx).apply {
             key = "lab_ui_codes"
@@ -320,7 +387,7 @@ object LabSettingsBinder {
                     minLines = 4
                     hint = "めあ=me@example.com\nよろ=よろしくお願いします"
                     setText(prefs.getString("codes", ""))
-                    filters = arrayOf(InputFilter.LengthFilter(6000))
+                    filters = arrayOf(InputFilter.LengthFilter(290000))
                     isSaveEnabled = false
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                     imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -330,7 +397,7 @@ object LabSettingsBinder {
                     orientation = LinearLayout.VERTICAL
                     setPadding(pad, pad / 2, pad, 0)
                     addView(TextView(ctx).apply {
-                        text = "1行に「よみ=候補」を1組、最大100組。パスワードは登録しないでください。"
+                        text = "1行に「よみ=候補」を1組、最大1000組。パスワードは登録しないでください。"
                         textSize = 13f
                     })
                     addView(edit)
@@ -341,7 +408,7 @@ object LabSettingsBinder {
                     .setNegativeButton("キャンセル", null)
                     .setPositiveButton("短縮入力を保存") { _, _ ->
                         val rows = edit.text.lines().filter { it.isNotBlank() }
-                        if (rows.size > 100 || rows.any { !it.contains('=') || it.substringBefore('=').trim().length !in 1..48 || it.substringAfter('=').trim().length !in 1..240 }) {
+                        if (rows.size > Words.MAX_SHORTCUTS || rows.any { !it.contains('=') || it.substringBefore('=').trim().length !in 1..48 || it.substringAfter('=').trim().length !in 1..240 }) {
                             Toast.makeText(ctx, "1行ずつ よみ=候補 の形式で入力してください", Toast.LENGTH_SHORT).show()
                         } else {
                             prefs.edit().putString("codes", rows.joinToString("\n")).apply()

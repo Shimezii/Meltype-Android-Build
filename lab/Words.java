@@ -15,7 +15,17 @@ public final class Words {
             "Google ぐーぐる","Outlook あうとるっく","Gmail じーめーる ぐーぐるめーる","Gboard じーぼーど","Meltype めるたいぷ","Sumire すみれ",
             "Illustrator いらすとれーたー","After Effects あふたーえふぇくつ",
             "Adobe あどび","Windows うぃんどうず","YouTube ゆーちゅーぶ",
-            "Gemini じぇみに","HyperOS はいぱーおーえす","POCO ぽこ","Xiaomi しゃおみ",
+            "Gemini じぇみに じぇみにー","Antigravity あんちぐらびてぃ あんちぐらびてぃー あんてぃぐらびてぃ",
+            "Ali あり あーりー","AliExpress ありえくすぷれす ありえっくすぷれす","Claude くろーど くらうど","Anthropic あんそろぴっく",
+            "OpenAI おーぷんえーあい おーぷんあい","Codex こーでっくす こでっくす","Cursor かーそる","Copilot こぱいろっと こぱいろと",
+            "Perplexity ぱーぷれきしてぃ ぱーぷれきしてぃー","DeepSeek でぃーぷしーく","Qwen くうぇん くえん","Grok ぐろっく ぐろーく",
+            "Ollama おらま おらーま","HuggingFace はぎんぐふぇいす はぎんぐふぇーす","GGUF じーじーゆーえふ",
+            "LiteRT らいとあーるてぃー","LiteRT-LM らいとあーるてぃーえるえむ","Nazuna なずな","Zenz ぜんず ぜんつ",
+            "Markdown まーくだうん","Obsidian おぶしでぃあん","Termux たーまっくす たーむっくす","SukiSU すきす すきえすゆー",
+            "Magisk まじすく","Shizuku しずく","Lawnchair ろーんちぇあ","DuckDuckGo だっくだっくごー",
+            "Blackmagic ぶらっくまじっく","DaVinci だびんち だゔぃんち","CaptureOne きゃぷちゃーわん","Procreate ぷろくりえいと",
+            "LightroomClassic らいとるーむくらしっく","Suno すの すーの","FLAC ふらっく","Lossless ろすれす",
+            "HyperOS はいぱーおーえす","POCO ぽこ","Xiaomi しゃおみ",
             "Sony そにー","Nikon にこん","SIGMA しぐま","Tamron たむろん","Bluetooth ぶるーとぅーす",
             "Instagram いんすたぐらむ","Discord でぃすこーど","Spotify すぽてぃふぁい",
             "English いんぐりっしゅ","keyboard きーぼーど","camera かめら","iPhone あいふぉん","iPad あいぱっど"
@@ -54,7 +64,11 @@ public final class Words {
     }
 
     public static String canonical(String word) {
-        return exact.getOrDefault(word.toLowerCase(Locale.ROOT),word);
+        String key=word.toLowerCase(Locale.ROOT);
+        String known=exact.get(key);
+        if(known!=null)return known;
+        String branded=latin.get(key);
+        return branded!=null && branded.matches("[A-Za-z][A-Za-z0-9-]*") ? branded : word;
     }
     public static String display(String input,String typed) {
         String key=normalize(typed);
@@ -149,16 +163,40 @@ public final class Words {
         out.remove(input);
         return new ArrayList<>(out);
     }
+    public static final int MAX_SHORTCUTS = 1000;
+    private static final class ShortcutIndex {
+        final String source;
+        final Map<String,List<String>> entries = new HashMap<>();
+        ShortcutIndex(String source) {
+            this.source=source;
+            int seen=0;
+            for(String line:source.split("\\n",-1)){
+                if(seen++>=MAX_SHORTCUTS)break;
+                int at=line.indexOf('=');
+                if(at<=0||at==line.length()-1)continue;
+                String code=normalize(line.substring(0,at).trim());
+                String value=line.substring(at+1).trim();
+                if(code.length()<1||code.length()>48||value.isEmpty()||value.length()>240)continue;
+                entries.computeIfAbsent(code,k->new ArrayList<>()).add(value);
+            }
+        }
+    }
+    private static volatile ShortcutIndex shortcutIndex = new ShortcutIndex("");
+    private static ShortcutIndex shortcuts(String source) {
+        ShortcutIndex current=shortcutIndex;
+        if(!current.source.equals(source)) {
+            current=new ShortcutIndex(source);
+            shortcutIndex=current;
+        }
+        return current;
+    }
     public static List<String> suggest(String input,String raw,String custom,boolean dictionary,boolean typo,boolean english){
         if(input.isEmpty()||input.length()>48)return Collections.emptyList();
         String kana=normalize(input), key=normalize(raw.isEmpty()?input:raw);
         Set<String> found=new LinkedHashSet<>();
-        for(String line:custom.split("\n",101)){
-            int at=line.indexOf('=');
-            if(at<=0||at==line.length()-1)continue;
-            String code=normalize(line.substring(0,at).trim());
-            if(!code.isEmpty()&&(code.equals(kana)||code.equals(key)))found.add(line.substring(at+1).trim());
-        }
+        ShortcutIndex customIndex=shortcuts(custom);
+        found.addAll(customIndex.entries.getOrDefault(kana,Collections.emptyList()));
+        if(!key.equals(kana))found.addAll(customIndex.entries.getOrDefault(key,Collections.emptyList()));
         if(dictionary){
             // Japanese words such as 愛 remain normal conversion candidates.
             // Do not automatically rewrite ambiguous two-letter input.
@@ -182,7 +220,12 @@ public final class Words {
                 found.add("CFexpress");
             }
             if(exact.containsKey(key))found.add(exact.get(key));
+            String latinExact=latin.get(key);
+            if(latinExact!=null)found.add(latinExact);
             if(key.matches("[bcdfghjklmnpqrstvwxyz]{3,8}"))found.add(key.toUpperCase(Locale.ROOT));
+            // Exact pronunciations first, then bounded prefix completion.
+            String readExact=readings.get(kana);
+            if(readExact!=null)found.add(readExact);
             if(kana.length()>=2)readings.forEach((k,v)->{if(k.startsWith(kana))found.add(v);});
             if(key.length()>=3)latin.forEach((k,v)->{if(k.startsWith(key))found.add(v);});
         }

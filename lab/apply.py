@@ -32,7 +32,7 @@ for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -42,15 +42,15 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.20.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.20.0').replace('@string/title_activity_main','Sumire Lab 0.20.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.21.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.21.0').replace('@string/title_activity_main','Sumire Lab 0.21.0'))
 # Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.20.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.21.0</string></resources>')
 
 # Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
 main_act = package/'setting_activity/MainActivity.kt'
@@ -839,3 +839,50 @@ after(ime,'val committed = connection.commitText(p0, p1)','''        runCatching
             labSession.setLearningAllowed(labSafe() && isLearningWriteEnabled())
             labSession.committed(p0?.toString(),committed)
         }''')
+
+# Word-oriented learning: use verified conversion path when a full candidate is committed.
+# Keep actual committed text and context unchanged, but avoid storing a whole phrase as a unigram.
+learning_session = package/'learning/session/ConversionLearningSession.kt'
+replace(learning_session, '        policy: LearningEligibilityPolicy = LearningEligibilityPolicy(),\n    ): CompletedLearningSession?', '        policy: LearningEligibilityPolicy = LearningEligibilityPolicy(),\n        labWordOnly: Boolean = false,\n    ): CompletedLearningSession?')
+replace(ime, '        val completed = conversionLearningSession.finishWithContext(\n            learnFirstCandidate', '        val completed = conversionLearningSession.finishWithContext(\n            labWordOnly = labSafe(),\n            learnFirstCandidate')
+replace(learning_session, '        val entries = (segmentEntries + completeEntry).distinctBy { it.input to it.out }', '''        val entries = (segmentEntries + completeEntry).mapNotNull { entry ->
+            if (!labWordOnly) return@mapNotNull entry
+            if (entry.isPhrase) return@mapNotNull null
+            val unit = lab.sumire.AdaptiveLexicon.learningUnit(entry.input, entry.out)
+            if (unit[1] == entry.out) entry
+            else entry.copy(input = unit[0], out = unit[1], leftId = null, rightId = null)
+        }.distinctBy { it.input to it.out }''')
+replace(ime, '''        conversionLearningSession.beginIfNeeded(originalReading)
+        conversionLearningSession.record(
+            LearningFragment(
+                reading = segmentReading,''', '''        conversionLearningSession.beginIfNeeded(originalReading)
+        val labPath = candidate.conversionSegments
+        if (labSafe() && complete && originalReading == segmentReading &&
+            SpecialCandidateKind.fromType(candidate.type) == null &&
+            labPath.size > 1 && labPath.first().inputStart == 0 &&
+            labPath.last().inputEnd == segmentReading.length &&
+            labPath.all { it.inputStart >= 0 && it.inputEnd <= segmentReading.length && it.inputStart < it.inputEnd } &&
+            labPath.zipWithNext().all { (a, b) -> a.inputEnd == b.inputStart } &&
+            labPath.joinToString("") { it.output } == output
+        ) {
+            labPath.forEach { part ->
+                val reading = segmentReading.substring(part.inputStart, part.inputEnd)
+                // Identical short kana are grammatical context, not useful dictionary additions.
+                conversionLearningSession.record(
+                    LearningFragment(
+                        reading = reading,
+                        output = part.output,
+                        candidateType = candidate.type,
+                        candidateScore = candidate.score,
+                        candidateIndex = if (reading == part.output && reading.length <= 2) 0 else candidateIndex,
+                        explicitlySelected = explicitlySelected && !(reading == part.output && reading.length <= 2),
+                    )
+                )
+            }
+            persistCompletedLearningSession()
+            return
+        }
+        conversionLearningSession.record(
+            LearningFragment(
+                reading = segmentReading,''')
+

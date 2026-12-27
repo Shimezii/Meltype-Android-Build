@@ -47,7 +47,8 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         readOnlyKeys.clear()
         if(!success || text==null){previousWord="";return}
         if(learningOn() && canLearn && pending!=null && text==pending.second){
-            memory.learn(pending.first,pending.second,preceding)
+            val unit=AdaptiveLexicon.learningUnit(pending.first,pending.second)
+            memory.learn(unit[0],unit[1],preceding)
             if(adaptiveOn())LocalPrediction.learn(context,pending.first,raw,pending.second,preceding)
             previousWord=pending.second
         }else previousWord=""
@@ -55,7 +56,11 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private fun reorder(input:String,items:List<Candidate>):List<Candidate>{
         if(!learningOn() || !canLearn || !safeWord(input) || items.size<2 || !learnable(input,items[0]))return items
         val reading=Words.normalize(input)
-        val indices=items.indices.take(24).filter { learnable(input,items[it]) }
+        // Never let old whole-phrase learning displace natural kana or the literal reading.
+        if(CandidateGuard.preferKana(input) && items[0].string==input)return items
+        val indices=items.indices.take(24).filter {
+            items[it].string!=input && learnable(input,items[it])
+        }
         if(indices.size<2)return items
         val strength=indices.map { memory.score(reading,items[it].string,previousWord) }.toIntArray()
         val promote=indices.drop(1).any { memory.repeated(reading,items[it].string) }
@@ -277,7 +282,18 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         weakLab:List<String>
     ):List<Candidate>{
         if(base.isEmpty())return base
-        val ordered=CandidateGuard.mergeOrder(input,raw,base.map { it.string },strongLab,weakLab)
+        // Older upstream learning may contain a particle-bearing phrase. Keep it
+        // available on exact reading, but place it after normal prefix suggestions.
+        val (legacy, normal) = base.partition { c ->
+            val yomi = c.yomi.orEmpty()
+            val learned = com.kazumaproject.markdownhelperkeyboard.converter.candidate.CandidateDictionaryOrigin.LEARNED_DICTIONARY in c.dictionaryOrigins
+            val prefix = Words.normalize(input)
+            learned && yomi.isNotEmpty() && Words.normalize(yomi).startsWith(prefix) &&
+                Words.normalize(yomi) != prefix &&
+                AdaptiveLexicon.learningUnit(yomi,c.string)[1] != c.string
+        }
+        val ordered=CandidateGuard.mergeOrder(input,raw,normal.map { it.string },strongLab,weakLab)
+            .plus(legacy.map { it.string }).distinct()
         val byExact=LinkedHashMap<String,Candidate>(base.size)
         for(c in base){
             val prev=byExact[c.string]

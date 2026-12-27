@@ -371,6 +371,28 @@ public class Checks {
             assert aikongaOrder.indexOf("アイコンが") < aikongaOrder.indexOf(lower) : lower + " in " + aikongaOrder;
         }
 
+        // 0.21.0: natural kana, word-boundary learning, technical terms and prompt templates.
+        for(String reading:java.util.List.of("などの","こうして","できる","とりあえず","あり")) {
+            java.util.List<String> order=CandidateGuard.mergeOrder(reading,"",java.util.List.of("等の","カナ"),java.util.List.of("Ali"),java.util.List.of());
+            assert order.get(0).equals(reading) : order;
+        }
+        java.util.List<String> rawProtected=CandidateGuard.mergeOrder("かんじ","kanji",java.util.List.of("漢字","感じ","幹事","監事","莞爾"),java.util.List.of(),java.util.List.of());
+        assert rawProtected.indexOf("かんじ")==1 : rawProtected;
+        assert Words.suggest("あんちぐらびてぃ","", "",true,false,false).contains("Antigravity");
+        assert Words.suggest("あり","ari", "",true,false,false).contains("Ali");
+        assert Words.suggest("あんちぐらびてぃー","", "",true,false,false).contains("Antigravity");
+        StringBuilder many=new StringBuilder();
+        for(int i=0;i<1000;i++)many.append("shortcut").append(i).append("=value").append(i).append("\n");
+        assert Words.suggest("shortcut999","",""+many,false,false,false).contains("value999");
+        AdaptiveLexicon terms=new AdaptiveLexicon();
+        terms.learn("かんじで","kanjide","漢字で","");
+        assert terms.suggest("かん","kan","",false).contains("漢字");
+        assert !terms.suggest("かん","kan","",false).contains("漢字で");
+        assert java.util.Arrays.equals(AdaptiveLexicon.learningUnit("よんで","読んで"),new String[]{"よんで","読んで"});
+        assert java.util.Arrays.equals(AdaptiveLexicon.learningUnit("れんずを","レンズを"),new String[]{"れんず","レンズ"});
+        assert PromptTemplates.build(1,"修正","Android","既存設定維持").contains("テスト結果");
+        assert PromptTemplates.build(0,"","", "").isEmpty();
+
         if(args.length>0){
             ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
             assert indexFull.size()>100000;
