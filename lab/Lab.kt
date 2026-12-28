@@ -260,8 +260,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             if(nonRomaji) emptyList() else literal,predicted.take(3),
             prefs.getBoolean("rawRomajiLiteral",true) && strongLab.isEmpty(),8
         ).filter { it !in strongLab }
-        val merged=mergeCandidates(input,raw,base,strongLab,weakLab,beforeCursor)
-        return if(full)reorder(input,merged) else merged
+        return mergeCandidates(input,raw,base,strongLab,weakLab,beforeCursor,full)
     }
 
     private fun mergeCandidates(
@@ -270,7 +269,8 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         base:List<Candidate>,
         strongLab:List<String>,
         weakLab:List<String>,
-        beforeCursor:String=""
+        beforeCursor:String,
+        full:Boolean
     ):List<Candidate>{
         if(base.isEmpty())return base
         // Older upstream learning may contain a particle-bearing phrase. Keep it
@@ -296,10 +296,16 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
                 byExact[c.string]=c
             }
         }
-        return ordered.map { word ->
+        val candidates=ordered.map { word ->
             byExact[word]?.takeUnless { word==money && (it.effectiveLength!=input.length || it.commitText!=word) }
                 ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
         }
+        if(!full)return candidates
+        // Preserve the explicit price/normal ordering even if old learned words rank higher.
+        val priceSlot=if(money==null)-1 else candidates.indexOfFirst { it.string==money }
+        return if(priceSlot in 0..1)
+            candidates.take(priceSlot+1)+reorder(input,candidates.drop(priceSlot+1))
+        else reorder(input,candidates)
     }
 
     /** Per-key, orientation-specific running mean. No event history or timestamps saved. */
@@ -328,5 +334,3 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return value("x") to value("y")
     }
 }
-
-

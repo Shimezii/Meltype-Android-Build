@@ -225,6 +225,30 @@ public class Checks {
         assert Units.rankMoney("55まんねん","予算",false,year).equals(year);
         assert Units.rankMoney("55まんねん","",true,year).contains("55万年");
         assert Units.rankMoney("55まんえん","",false,year).get(0).equals("55万円");
+        // 0.24.0 user report: "SSDは今買おうと思うとなんねん".
+        var questionYears=java.util.List.of("何年","なんねん","なん年","何ねん");
+        assert Units.ambiguousMoney("なんねん");
+        assert Units.ambiguousMoney("ナンネン");
+        assert !Units.ambiguousMoney("なんえん");
+        assert Units.moneyCandidate("なんねん",true).equals("何円");
+        assert Units.moneyCandidate("なんえん",false).equals("何円");
+        assert Units.moneyCandidate("なんねん",false)==null;
+        assert Units.moneyCandidate("なんねんまえ",true)==null;
+        assert Units.moneyCandidate("なんまんねん",true).equals("何万円");
+        assert Units.moneyCandidate("なんせんねん",true).equals("何千円");
+        assert Units.moneyCandidate("なんおくえん",false).equals("何億円");
+        assert Units.rankMoney("なんねん","ではそれで\nSSDは今買おうと思うとなんねん",true,questionYears).equals(java.util.List.of("何円","何年","なんねん","なん年","何ねん"));
+        assert Units.rankMoney("なんねん","SSDは今買おうと思うと",true,questionYears).get(0).equals("何円");
+        assert Units.rankMoney("なんねん","SSDの値段は",true,questionYears).get(0).equals("何円");
+        assert Units.rankMoney("なんねん","今買うと",true,questionYears).get(0).equals("何円");
+        assert Units.rankMoney("なんねん","SSDを買ってから",true,questionYears).equals(java.util.List.of("何年","何円","なんねん","なん年","何ねん"));
+        assert Units.rankMoney("なんねん","",true,questionYears).get(0).equals("何年");
+        assert Units.rankMoney("なんねん","",true,questionYears).get(1).equals("何円");
+        assert Units.rankMoney("なんねん","値段は\n何年",true,questionYears).get(0).equals("何年");
+        assert Units.rankMoney("なんねん","SSDの値段は",false,questionYears).equals(questionYears);
+        assert Units.rankMoney("なんえん","",false,questionYears).get(0).equals("何円");
+        assert Units.rankMoney("なんねん","",true,java.util.List.of("何円","何年")).equals(java.util.List.of("何円","何年"));
+
 
         EnglishIndex index=new EnglishIndex(java.util.List.of("software","softwares","github","keyboard","weather","whether","hello","world","read"));
         assert index.predict("softw",true,false).contains("software");
@@ -556,6 +580,3 @@ public class Checks {
         System.out.println("Live, suggestion, romaji shape, number strip, mixed word, clipboard, and local prediction checks passed");
     }
 }
-
-
-
