@@ -171,6 +171,17 @@ public class Checks {
         assert mini.suggest("まいくろそふと123").isEmpty();
         assert mini.suggest("あい").isEmpty();
         assert mini.suggest("パスワード!").isEmpty();
+        // Exercise the actual asset-stream path, cost ordering, CRLF, and no final newline.
+        String sampleRows="こんぴゅた\tcomputer\t0\r\nこんぴゅた\tcomputers\t2\r\nまいくろそふと\tmicrosoft\t0";
+        ReadingIndex packed=new ReadingIndex(new java.io.ByteArrayInputStream(sampleRows.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assert packed.size()==3;
+        assert packed.suggestExact("コンピューター").equals(java.util.List.of("computer"));
+        assert packed.suggestWeak("コンピューター").equals(java.util.List.of("computers"));
+        assert packed.suggest("まいくろそふとの").equals(java.util.List.of("Microsoftの"));
+        for(String q:java.util.List.of("コンピューター","まいくろそふとの","あい","パスワード!"))
+            assert packed.hasReading(q)==!packed.suggest(q).isEmpty();
+        assert new ReadingIndex(new java.io.ByteArrayInputStream(new byte[0])).size()==0;
+
         // NumberStrip: 1-tap bar only after ASCII digits (or digit + '.'/','), never double-tap replacing.
         assert NumberStrip.ITEMS.size()==12 && NumberStrip.ITEMS.get(0).equals("1") && NumberStrip.ITEMS.get(10).equals(".") && NumberStrip.ITEMS.get(11).equals(",");
         assert NumberStrip.shouldShow("1") && NumberStrip.shouldShow("00") && NumberStrip.shouldShow("100");
@@ -394,7 +405,10 @@ public class Checks {
         assert PromptTemplates.build(0,"","", "").isEmpty();
 
         if(args.length>0){
-            ReadingIndex indexFull=new ReadingIndex(java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0])));
+            ReadingIndex indexFull;
+            try(var stream=java.nio.file.Files.newInputStream(java.nio.file.Path.of(args[0]))){
+                indexFull=new ReadingIndex(stream);
+            }
             assert indexFull.size()>100000;
             String[] trials={
                 "まいくろそふと Microsoft","こんぴゅーたー computer","ふぉとしょっぷ Photoshop",
@@ -417,18 +431,19 @@ public class Checks {
             // Verify cost-tiered ranking: えまうんと -> eマウント/Eマウント strictly before weak-vowel amount, emaunnto omitted.
             java.util.List<String> exactE=indexFull.suggestExact("えまうんと");
             java.util.List<String> weakE=indexFull.suggestWeak("えまうんと");
-            java.util.List<String> mixedE=MixedWords.suggest("えまうんと","emaunnto",java.util.List.of("えまうんと"),s->!indexFull.suggest(s).isEmpty());
+            java.util.List<String> mixedE=MixedWords.suggest("えまうんと","emaunnto",java.util.List.of("えまうんと"),indexFull::hasReading);
             java.util.List<String> rankedE=RomajiShape.assemble("えまうんと","emaunnto",java.util.List.of(),java.util.List.of(),exactE,mixedE,weakE,java.util.List.of("emaunnto"),java.util.List.of(),true,10);
             assert rankedE.indexOf("eマウント")>=0 && rankedE.indexOf("eマウント")<rankedE.indexOf("amount") : rankedE;
             assert !rankedE.contains("emaunnto") : rankedE;
             // Verify MixedWords against the real phonetic index.
-            assert MixedWords.suggest("しーどらいぶ","si-doraibu",java.util.List.of("シードライブ"),s->!indexFull.suggest(s).isEmpty()).contains("Cドライブ");
-            assert MixedWords.suggest("てぃーしゃつ","thi-shatsu",java.util.List.of("ティーシャツ"),s->!indexFull.suggest(s).isEmpty()).contains("Tシャツ");
-            assert MixedWords.suggest("えふち","efuchi",java.util.List.of("絵淵"),s->!indexFull.suggest(s).isEmpty()).containsAll(java.util.List.of("F値","f値"));
-            assert MixedWords.suggest("えいが","eiga",java.util.List.of("映画"),s->!indexFull.suggest(s).isEmpty()).isEmpty();
-            assert MixedWords.suggest("えきまえ","ekimae",java.util.List.of("駅前"),s->!indexFull.suggest(s).isEmpty()).isEmpty();
+            assert MixedWords.suggest("しーどらいぶ","si-doraibu",java.util.List.of("シードライブ"),indexFull::hasReading).contains("Cドライブ");
+            assert MixedWords.suggest("てぃーしゃつ","thi-shatsu",java.util.List.of("ティーシャツ"),indexFull::hasReading).contains("Tシャツ");
+            assert MixedWords.suggest("えふち","efuchi",java.util.List.of("絵淵"),indexFull::hasReading).containsAll(java.util.List.of("F値","f値"));
+            assert MixedWords.suggest("えいが","eiga",java.util.List.of("映画"),indexFull::hasReading).isEmpty();
+            assert MixedWords.suggest("えきまえ","ekimae",java.util.List.of("駅前"),indexFull::hasReading).isEmpty();
             System.out.println("PASS phonetic dictionary: "+trials.length+" examples, "+indexFull.size()+" rows, "+(System.nanoTime()-start)/1000000.0+" ms total");
         }
         System.out.println("Live, suggestion, romaji shape, number strip, mixed word, clipboard, and local prediction checks passed");
     }
 }
+

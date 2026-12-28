@@ -16,7 +16,7 @@ object Detector {
     fun readings(input:String)=readingIndex.suggest(input)
     fun readingsExact(input:String)=readingIndex.suggestExact(input)
     fun readingsWeak(input:String)=readingIndex.suggestWeak(input)
-    fun hasReading(input:String)=readingIndex.suggest(input).isNotEmpty()
+    fun hasReading(input:String)=readingIndex.hasReading(input)
     @Synchronized fun start(context: Context) {
         if(status!=0)return
         val app=context.applicationContext
@@ -29,7 +29,7 @@ object Detector {
             else { english=EnglishIndex(words); status=2 }
             readingStatus=1
             val loaded=runCatching {
-                app.assets.open("lab/english-readings.tsv").bufferedReader().useLines { ReadingIndex(it.toList()) }
+                app.assets.open("lab/english-readings.tsv").use { ReadingIndex(it) }
             }.getOrNull()
             if(loaded==null || loaded.size()==0)readingStatus=-1
             else { readingIndex=loaded; readingStatus=2 }
@@ -38,4 +38,5 @@ object Detector {
     fun contains(raw:String)=english.contains(raw.lowercase())
     fun predict(raw:String,prefix:Boolean,typo:Boolean)=english.predict(raw,prefix,typo)
 }
+
 
