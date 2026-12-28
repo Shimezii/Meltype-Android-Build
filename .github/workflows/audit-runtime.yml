@@ -1,0 +1,36 @@
+name: Sumire Lab runtime audit (no APK)
+on:
+  push:
+    branches: [sumire-lab-audit-runtime]
+    paths: ['lab/**', 'audit/**', '.github/workflows/audit-runtime.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dictionary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: cmusphinx/cmudict
+          ref: 74790861f652b15e4ac49015a90074ad62a27690
+          path: cmudict
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compare exact dictionary results against package audit parent
+        run: |
+          python3 -m py_compile lab/*.py
+          python3 lab/build_readings.py cmudict/cmudict.dict "$RUNNER_TEMP/readings.tsv"
+          git show 58c2ca07c5f5667d9c52def211dde48e7a1c3587:lab/ReadingIndex.java |
+            sed -e 's/public final class ReadingIndex/public final class LegacyReadingIndex/' -e 's/public ReadingIndex(/public LegacyReadingIndex(/' > "$RUNNER_TEMP/LegacyReadingIndex.java"
+          javac -d "$RUNNER_TEMP" lab/*.java "$RUNNER_TEMP/LegacyReadingIndex.java" audit/ReadingIndexParity.java
+          java -ea -cp "$RUNNER_TEMP" lab.sumire.Checks "$RUNNER_TEMP/readings.tsv"
+          java -ea -cp "$RUNNER_TEMP" lab.sumire.ReadingIndexParity "$RUNNER_TEMP/readings.tsv"
