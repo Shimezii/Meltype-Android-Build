@@ -1,4 +1,4 @@
-name: Sumire Lab 0.23.0
+name: Sumire Lab 0.24.0
 on:
   push:
     branches: [sumire-lab-v01]
@@ -209,8 +209,8 @@ jobs:
           "$bt/aapt" dump badging staging/candidate.apk > "$RUNNER_TEMP/info"
           grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='$((1001+3*GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/info"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
-          grep -F "versionName='0.23.0-lab'" "$RUNNER_TEMP/info"
-          test "$((1001+3*GITHUB_RUN_NUMBER))" -gt 1157
+          grep -F "versionName='0.24.0-lab'" "$RUNNER_TEMP/info"
+          test "$((1001+3*GITHUB_RUN_NUMBER))" -gt 1160
       - name: Sign with the owner's persistent key
         env:
           SUMIRE_SIGNING_KEY: ${{ secrets.SUMIRE_SIGNING_KEY }}
