@@ -121,7 +121,12 @@ def open_search_result(query, titles):
 
 reopen_home()
 open_search_result("position and size", ("位置とサイズの設定(縦画面)", "Position and Size", "サイズ・位置", "Size and position", "キーボードのサイズ", "Keyboard Size"))
-find(("キーボードのサイズと位置", "Keyboard size and position"))
+# A legacy search hit may first open its enclosing category. Verify the
+# actual editor by its unique orientation control, not the shared toolbar title.
+orientation_id = pkg + ":id/keyboard_layout_orientation_selector"
+if not any(n.get("resource-id") == orientation_id for n in tree().iter()):
+    tap(("位置とサイズの設定(縦画面)", "Position and Size"), scroll=True)
+find(orientation_id, attribute="resource-id")
 root = tree()
 assert not any(n.get("resource-id") == pkg + ":id/keyboard_layout_type_selector" for n in root.iter()), "Unexpected layout selector"
 assert_absent(("TenKey", "スミレ入力 β", "Sumire β", "ローマ字 QWERTY", "Romaji QWERTY", "モールス", "Morse", "分割キーボードの位置とサイズ", "Split keyboard position and size"))
@@ -138,7 +143,9 @@ print("PASS ROMAJI-only size/position screen reads migrated size", flush=True)
 
 # The legacy keyboard list remains reachable through a verified search alias.
 reopen_home()
-open_search_result("choose layout", ("キーボードの選択", "Keyboard Selection", "キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"))
+open_search_result("list keyboards", ("キーボードの選択", "Keyboard Selection", "キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"))
+if not any(n.get("resource-id") == pkg + ":id/keyboard_name" for n in tree().iter()):
+    tap(("キーボードの選択", "Keyboard Selection", "キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"), scroll=True)
 node=find(pkg + ":id/keyboard_name", attribute="resource-id")
 assert node.get("text") in ("QWERTY（ローマ字）", "QWERTY (Romaji)"), node.attrib
 rows=[n for n in tree().iter() if n.get("resource-id")==pkg+":id/keyboard_name"]
