@@ -168,30 +168,57 @@ tap("すべてのキーを表示（52）", scroll=True)
 find("上位10キーだけ表示", scroll=True)
 back_to_home()
 
-# QWERTY-only screens: migrated ROMAJI values, no family selector/split link.
-tap(("サイズ・位置", "Size and position"), scroll=True)
+# QWERTY-only screens: use searchable destinations, not optional home favourites.
+# The previous test assumed "Size and position" was pinned. A clean emulator
+# can legitimately have different frequent settings.
+def reopen_home():
+    adb("shell", "am", "force-stop", pkg)
+    adb("shell", "am", "start", "-W", "-n", main_act)
+    time.sleep(3)
+    find(CAT_THEME, scroll=True)
+    scroll_top()
+
+
+def open_search_result(query, titles):
+    tap(pkg + ":id/setting_home_search_button", attribute="resource-id")
+    tap(pkg + ":id/setting_search_input", attribute="resource-id")
+    adb("shell", "input", "text", query.replace(" ", "%s"))
+    # Search automatically opens the IME; hide it only if the window manager
+    # reports it visible, otherwise BACK would leave the search screen.
+    time.sleep(1.5)
+    state = adb("shell", "dumpsys", "input_method")
+    if re.search(r"\bmInputShown=true\b", state):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        time.sleep(0.5)
+    find(pkg + ":id/setting_search_input", attribute="resource-id")
+    tap(titles, scroll=True)
+
+
+reopen_home()
+open_search_result("size position", ("サイズ・位置", "Size and position", "キーボードのサイズ", "Keyboard Size"))
 find(("キーボードのサイズと位置", "Keyboard size and position"))
-assert_absent(("TenKey", "QWERTY", "スミレ入力 β", "Sumire β", "ローマ字 QWERTY", "Romaji QWERTY", "モールス", "Morse", "分割キーボードの位置とサイズ", "Split keyboard position and size"))
-find(("高さ: 300 dp　幅: 95%", "Height: 300 dp   Width: 95%"), scroll=True)
-back_to_home()
+root = tree()
+assert not any(n.get("resource-id") == pkg + ":id/keyboard_layout_type_selector" for n in root.iter()), "Unexpected layout selector"
+assert_absent(("TenKey", "スミレ入力 β", "Sumire β", "ローマ字 QWERTY", "Romaji QWERTY", "モールス", "Morse", "分割キーボードの位置とサイズ", "Split keyboard position and size"))
+# UIAutomator versions can normalize repeated spaces; compare normalized text.
+for _ in range(9):
+    labels = [" ".join((n.get("text") or "").split()) for n in tree().iter()]
+    if any(label in ("高さ: 300 dp 幅: 95%", "Height: 300 dp Width: 95%") for label in labels):
+        break
+    adb("shell", "input", "swipe", "540", "1600", "540", "1000", "450")
+    time.sleep(0.6)
+else:
+    raise AssertionError(f"ROMAJI migrated size not shown: {labels}")
 print("PASS ROMAJI-only size/position screen reads migrated size", flush=True)
 
-# The legacy keyboard list remains reachable through settings search.
-tap(pkg + ":id/setting_home_search_button", attribute="resource-id")
-tap(pkg + ":id/setting_search_input", attribute="resource-id")
-adb("shell", "input", "text", "choose%slayout")
-time.sleep(1.5)
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-time.sleep(0.8)
-tap(("キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"), scroll=True)
+# The legacy keyboard list remains reachable through a verified search alias.
+reopen_home()
+open_search_result("choose layout", ("キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"))
 node=find(pkg + ":id/keyboard_name", attribute="resource-id")
 assert node.get("text") in ("QWERTY（ローマ字）", "QWERTY (Romaji)"), node.attrib
 rows=[n for n in tree().iter() if n.get("resource-id")==pkg+":id/keyboard_name"]
 assert len(rows)==1, [n.attrib for n in rows]
 assert_absent(("並べ替え", "Reorder", "かな（12キー）", "日本語 - 50音", "スミレ入力", "QWERTY（英字）", "モールス"))
-adb("shell", "input", "keyevent", "KEYCODE_BACK")
-time.sleep(0.8)
-back_to_home()
 print("PASS fixed ROMAJI keyboard list, no alternate layouts or reorder", flush=True)
 
 # 9. Measure actual rendered keyboard height when changing upstream height preference (190dp vs 320dp)

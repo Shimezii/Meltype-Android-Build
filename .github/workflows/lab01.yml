@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        abi: ${{ fromJSON(contains(github.event.head_commit.message, '[arm-only]') && '["arm64-v8a"]' || '["arm64-v8a","x86_64"]') }}
+        abi: ${{ fromJSON(contains(github.event.head_commit.message, '[x86-only]') && '["x86_64"]' || contains(github.event.head_commit.message, '[arm-only]') && '["arm64-v8a"]' || '["arm64-v8a","x86_64"]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -130,6 +130,13 @@ jobs:
           name: compact-audit-${{ matrix.abi }}
           path: apk-audit.json
           retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: matrix.abi == 'x86_64'
+        with:
+          name: emulator-only-do-not-install
+          path: candidate.apk
+          retention-days: 2
           if-no-files-found: error
       - name: Build disposable editor
         if: matrix.abi == 'x86_64'
