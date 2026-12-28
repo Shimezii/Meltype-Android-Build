@@ -7,6 +7,7 @@ from clipboard_ime_patch import apply as patch_ime_clipboard
 from patch_utils import replace, after
 from compact_packaging import apply as patch_compact_packaging
 from qwerty_only_patch import apply as patch_qwerty_only
+from text_actions_patch import apply as patch_text_actions
 
 src = Path(__file__).resolve().parent
 root = Path(sys.argv[1])
@@ -20,6 +21,7 @@ grad = app / 'build.gradle'
 manifest = main / 'AndroidManifest.xml'
 assert abi in ('arm64-v8a','x86_64')
 patch_compact_packaging(grad)
+patch_text_actions(package)
 
 
 core_target = root/'core/src/main/java/lab/sumire'
@@ -29,7 +31,7 @@ for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'

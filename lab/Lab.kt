@@ -288,10 +288,10 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         if(base.isEmpty())return base
         // Older upstream learning may contain a particle-bearing phrase. Keep it
         // available on exact reading, but place it after normal prefix suggestions.
+        val prefix = Words.normalize(input)
         val (legacy, normal) = base.partition { c ->
             val yomi = c.yomi.orEmpty()
             val learned = com.kazumaproject.markdownhelperkeyboard.converter.candidate.CandidateDictionaryOrigin.LEARNED_DICTIONARY in c.dictionaryOrigins
-            val prefix = Words.normalize(input)
             learned && yomi.isNotEmpty() && Words.normalize(yomi).startsWith(prefix) &&
                 Words.normalize(yomi) != prefix &&
                 AdaptiveLexicon.learningUnit(yomi,c.string)[1] != c.string

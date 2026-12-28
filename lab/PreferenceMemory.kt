@@ -7,8 +7,12 @@ import java.util.UUID
 /** Bounded counters. No plaintext reading, candidates, or previous phrase on disk. */
 class PreferenceMemory(context:Context) {
     private val prefs=context.getSharedPreferences("lab_rank",Context.MODE_PRIVATE)
+    private val digest=object:ThreadLocal<MessageDigest>(){
+        override fun initialValue()=MessageDigest.getInstance("SHA-256")
+    }
     private fun key(salt:String,vararg parts:String):String {
-        val d=MessageDigest.getInstance("SHA-256")
+        val d=requireNotNull(digest.get())
+        d.reset()
         d.update(salt.toByteArray(Charsets.UTF_8))
         for(p in parts){
             d.update(0.toByte())
@@ -26,7 +30,8 @@ class PreferenceMemory(context:Context) {
         if(previous.isNotEmpty())keys.add(key(salt,"c",previous,reading,word))
         for(k in keys)values[k]=((values[k]?:0)+1).coerceAtMost(30)
         val edit=prefs.edit().putString("salt",salt)
-        for(k in values.keys.sortedWith(compareBy<String> { values[it]?:0 }.thenBy{it}).take((values.size-512).coerceAtLeast(0))) {
+        val overflow=(values.size-512).coerceAtLeast(0)
+        for(k in if(overflow==0) emptyList() else values.keys.sortedWith(compareBy<String> { values[it]?:0 }.thenBy{it}).take(overflow)) {
             values.remove(k);edit.remove(k)
         }
         for(k in keys)values[k]?.let { edit.putInt(k,it) }

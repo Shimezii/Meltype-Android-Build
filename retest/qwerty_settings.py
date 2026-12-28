@@ -98,8 +98,15 @@ subprocess.run(["adb", "shell", f"run-as {pkg} sh -c 'cat >shared_prefs/lab01.xm
 # can legitimately have different frequent settings.
 def reopen_home():
     adb("shell", "am", "force-stop", pkg)
+    # The prior failed run was obscured by a system Quickstep ANR, not an IME crash.
+    # Recover the disposable launcher process once; never dismiss an app-under-test ANR.
     adb("shell", "am", "start", "-W", "-n", main_act)
     time.sleep(3)
+    page = tree()
+    if any(n.get("text") in ("Quickstep isn't responding", "Quickstep は応答していません") and n.get("package") == "android" for n in page.iter()):
+        tap(("Close app", "アプリを閉じる"))
+        adb("shell", "am", "start", "-W", "-n", main_act)
+        time.sleep(3)
     find(CAT_THEME, scroll=True)
     scroll_top()
 

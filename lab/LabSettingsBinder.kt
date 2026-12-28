@@ -257,6 +257,21 @@ object LabSettingsBinder {
                 true
             }
         })
+        cat.addPreference(Preference(ctx).apply {
+            key = "lab_ui_local_text_actions"
+            title = "AI文章操作（汎用LLM）"
+            summary = "プロンプト改善・誤字修正・整理・質問の明確化・書き換え"
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                AlertDialog.Builder(ctx)
+                    .setTitle("端末内AI文章操作")
+                    .setMessage("AIのモデル設定から対応する汎用GGUFまたはLiteRTモデルを取り込み、選択・有効化してください。NazunaやZenzは通常の変換用であり、ここでは使用しません。入力中の文章からAI操作（カスタムプロンプト）を選ぶと、明示的な操作で端末内推論を行います。AI操作一覧で表示件数・有効なテンプレートを調整できます。既存のプロンプト作成はモデルなしでも利用できます。")
+                    .setPositiveButton("閉じる", null)
+                    .show()
+                true
+            }
+        })
         addSlider(
             ctx, cat, prefs, "zenzLeftContext", "Zenzの直前文脈（文字）", 8, 64, 32,
             "入力中の読みを除く直前文脈を端末内で参照します。"
@@ -374,7 +389,7 @@ object LabSettingsBinder {
         val cat = addCategory(ctx, screen, "Lab 短縮入力", -10, true)
         fun countSummary(): String {
             val n = (prefs.getString("codes", "") ?: "").lines().count { it.isNotBlank() }
-            return "メールアドレス・定型文を「よみ=候補」で登録（現在 ${n} 件 / 最大1000件）"
+            return "メールアドレス・定型文を「よみ=候補」で登録（現在 ${n} 件 / 最大${Words.MAX_SHORTCUTS}件）"
         }
         val item = Preference(ctx).apply {
             key = "lab_ui_codes"
@@ -387,7 +402,7 @@ object LabSettingsBinder {
                     minLines = 4
                     hint = "めあ=me@example.com\nよろ=よろしくお願いします"
                     setText(prefs.getString("codes", ""))
-                    filters = arrayOf(InputFilter.LengthFilter(290000))
+                    filters = arrayOf(InputFilter.LengthFilter(Words.MAX_SHORTCUT_CHARS))
                     isSaveEnabled = false
                     inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                     imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
@@ -397,7 +412,7 @@ object LabSettingsBinder {
                     orientation = LinearLayout.VERTICAL
                     setPadding(pad, pad / 2, pad, 0)
                     addView(TextView(ctx).apply {
-                        text = "1行に「よみ=候補」を1組、最大1000組。パスワードは登録しないでください。"
+                        text = "1行に「よみ=候補」を1組、最大${Words.MAX_SHORTCUTS}組。パスワードは登録しないでください。"
                         textSize = 13f
                     })
                     addView(edit)

@@ -35,6 +35,12 @@ public final class Words {
             latin.put(word.toLowerCase(Locale.ROOT).replace(" ",""),word);
             for(int i=word.contains(" ")?2:1;i<pair.length;i++) readings.put(pair[i],word);
         }
+        for(String row:TechnicalVocabulary.ROWS){
+            String[] parts=row.split("\\|");
+            String word=parts[0];
+            latin.putIfAbsent(word.toLowerCase(Locale.ROOT).replace(" ",""),word);
+            for(int i=1;i<parts.length;i++)readings.putIfAbsent(parts[i],word);
+        }
         for(String row:new String[]{"nihongo 日本語","arigatou ありがとう","konnichiha こんにちは","konnichiwa こんにちは","ohayou おはよう","yoroshiku よろしく","onegai お願い","otsukaresama お疲れ様","daijoubu 大丈夫","kyou 今日","ashita 明日","shashin 写真","henkan 変換","nyuuryoku 入力","kakunin 確認","sumimasen すみません","wakarimashita わかりました"}){
             String[] p=row.split(" "); latin.put(p[0],p[1]);
         }
@@ -163,7 +169,8 @@ public final class Words {
         out.remove(input);
         return new ArrayList<>(out);
     }
-    public static final int MAX_SHORTCUTS = 1000;
+    public static final int MAX_SHORTCUTS = 10000;
+    public static final int MAX_SHORTCUT_CHARS = MAX_SHORTCUTS * 290;
     private static final class ShortcutIndex {
         final String source;
         final Map<String,List<String>> entries = new HashMap<>();

@@ -5,25 +5,35 @@ import java.util.*;
 
 /** Short-lived snapshots, one per typed letter. Never infer a reading after arbitrary edits. */
 public final class Live {
-    private final Map<String,String> readings = new LinkedHashMap<>();
-    private final Map<String,String> shown = new LinkedHashMap<>();
-    public void clear(){ readings.clear(); shown.clear(); }
-    public String reading(String raw){return readings.get(raw);}
+    public static final int MAX_SNAPSHOTS=128;
+    private static final class Snapshot {
+        final String reading, display;
+        Snapshot(String reading,String display){this.reading=reading;this.display=display;}
+    }
+    private final Map<String,Snapshot> entries = new LinkedHashMap<>();
+    public void clear(){ entries.clear(); }
+    public String reading(String raw){Snapshot value=entries.get(raw);return value==null?null:value.reading;}
+    int size(){return entries.size();}
     public void save(String raw,String kana,String display){
         if(raw.isEmpty() || raw.length()>48 || kana.isEmpty() || kana.length()>72)return;
-        readings.put(raw,kana);
-        shown.put(raw,display);
+        entries.put(raw,new Snapshot(kana,display));
+        if(entries.size()>MAX_SNAPSHOTS){
+            // Keep active deletion prefixes even after many edits within one composition.
+            Iterator<String> it=entries.keySet().iterator();
+            while(it.hasNext()){if(!raw.startsWith(it.next())){it.remove();break;}}
+        }
     }
     public String deleted(String raw,String after){
         if(!after.isEmpty()){
             // An unfinished syllable may have shared its display with the last
             // complete word. Prefer a literal Latin prefix over hidden letters.
             String literal=after.toLowerCase(Locale.ROOT);
-            if(literal.matches("[a-z]+") && raw.startsWith(literal) && readings.containsKey(literal))
+            if(literal.matches("[a-z]+") && raw.startsWith(literal) && entries.containsKey(literal))
                 return literal;
             for(int i=raw.length()-1;i>0;i--){
                 String key=raw.substring(0,i);
-                if(after.equals(shown.get(key)) || after.equals(readings.get(key)))return key;
+                Snapshot value=entries.get(key);
+                if(value!=null && (after.equals(value.display) || after.equals(value.reading)))return key;
             }
         }
         return "";

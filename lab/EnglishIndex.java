@@ -15,7 +15,8 @@ public final class EnglishIndex {
         return i>=0?i:-i-1;
     }
     public List<String> predict(String key, boolean prefix, boolean typo) {
-        if(!key.matches("[a-z]{4,24}"))return Collections.emptyList();
+        if(key.length()<4 || key.length()>24)return Collections.emptyList();
+        for(int i=0;i<key.length();i++)if(key.charAt(i)<'a'||key.charAt(i)>'z')return Collections.emptyList();
         LinkedHashSet<String> result=new LinkedHashSet<>();
         if(!prefix && !typo)return Collections.emptyList();
         if(prefix){

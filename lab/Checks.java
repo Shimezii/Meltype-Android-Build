@@ -107,6 +107,27 @@ public class Checks {
             String[] p=pair.split(" ");
             assert Words.suggest(p[0],"","",true,false,false).contains(p[1]):pair;
         }
+        assert Words.suggest("だびんちりぞるぶ","","",true,false,false).contains("DaVinci Resolve");
+        assert Words.suggest("えすろぐすりー","","",true,false,false).contains("S-Log3");
+        assert Words.suggest("しーえふえくすぷれすたいぷえー","","",true,false,false).contains("CFexpress Type A");
+        assert Words.suggest("らましーぴーぴー","","",true,false,false).contains("llama.cpp");
+        RetryBackoff retry=new RetryBackoff();
+        assert retry.ready(0);
+        retry.failure(0);
+        assert !retry.ready(499) && retry.ready(500);
+        retry.failure(500);
+        assert !retry.ready(1499) && retry.ready(1500);
+        for(int i=0;i<20;i++)retry.failure(2000);
+        assert !retry.ready(31999) && retry.ready(32000);
+        retry.success();
+        assert retry.ready(0);
+        Live bounded=new Live();
+        bounded.save("a","あ","a");
+        bounded.save("ab","あb","ab");
+        for(int i=0;i<400;i++)bounded.save("ab"+i,"あb"+i,"display"+i);
+        assert bounded.size()<=Live.MAX_SNAPSHOTS;
+        assert bounded.reading("a").equals("あ") && bounded.reading("ab").equals("あb");
+        assert bounded.deleted("ab399","ab").equals("ab");
         assert Units.candidate("みりょく")==null;
         assert Units.candidate("きろ")==null;
         assert Units.candidate("35みりの")==null;
@@ -408,8 +429,8 @@ public class Checks {
         assert Words.suggest("あり","ari", "",true,false,false).contains("Ali");
         assert Words.suggest("あんちぐらびてぃー","", "",true,false,false).contains("Antigravity");
         StringBuilder many=new StringBuilder();
-        for(int i=0;i<1000;i++)many.append("shortcut").append(i).append("=value").append(i).append("\n");
-        assert Words.suggest("shortcut999","",""+many,false,false,false).contains("value999");
+        for(int i=0;i<Words.MAX_SHORTCUTS;i++)many.append("shortcut").append(i).append("=value").append(i).append("\n");
+        assert Words.suggest("shortcut9999","",""+many,false,false,false).contains("value9999");
         AdaptiveLexicon terms=new AdaptiveLexicon();
         terms.learn("かんじで","kanjide","漢字で","");
         assert terms.suggest("かん","kan","",false).contains("漢字");

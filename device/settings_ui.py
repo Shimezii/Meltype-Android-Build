@@ -32,13 +32,19 @@ def find(label, attribute="text", scroll=False):
         if node is not None:
             return node
         if scroll:
-            if i < 6:
+            results = next((n for n in last.iter() if n.get("resource-id") == pkg + ":id/setting_search_result_recycler_view"), None)
+            if results is not None:
+                left, top, right, bottom = map(int, re.findall(r"\d+", results.get("bounds", "")))
+                x = str((left + right) // 2)
+                y1, y2 = str(top + (bottom-top)*4//5), str(top + (bottom-top)//5)
+                adb("shell", "input", "swipe", x, y1, x, y2, "450") if i < 8 else adb("shell", "input", "swipe", x, y2, x, y1, "450")
+            elif i < 6:
                 adb("shell", "input", "swipe", "540", "1600", "540", "1050", "450")
             else:
                 adb("shell", "input", "swipe", "540", "1050", "540", "1600", "450")
         time.sleep(0.75)
     if last is not None:
-        print("Window hierarchy:", [(n.get("package"), n.get("class"), n.get("text")) for n in last.iter()][:45], flush=True)
+        print("Window hierarchy:", [(n.get("package"), n.get("class"), n.get("text")) for n in last.iter()], flush=True)
     raise AssertionError(f"Missing setting: {label}")
 
 
@@ -173,8 +179,15 @@ back_to_home()
 # can legitimately have different frequent settings.
 def reopen_home():
     adb("shell", "am", "force-stop", pkg)
+    # The prior failed run was obscured by a system Quickstep ANR, not an IME crash.
+    # Recover the disposable launcher process once; never dismiss an app-under-test ANR.
     adb("shell", "am", "start", "-W", "-n", main_act)
     time.sleep(3)
+    page = tree()
+    if any(n.get("text") in ("Quickstep isn't responding", "Quickstep は応答していません") and n.get("package") == "android" for n in page.iter()):
+        tap(("Close app", "アプリを閉じる"))
+        adb("shell", "am", "start", "-W", "-n", main_act)
+        time.sleep(3)
     find(CAT_THEME, scroll=True)
     scroll_top()
 
@@ -195,8 +208,13 @@ def open_search_result(query, titles):
 
 
 reopen_home()
-open_search_result("size position", ("サイズ・位置", "Size and position", "キーボードのサイズ", "Keyboard Size"))
-find(("キーボードのサイズと位置", "Keyboard size and position"))
+open_search_result("position and size", ("位置とサイズの設定(縦画面)", "Position and Size", "サイズ・位置", "Size and position", "キーボードのサイズ", "Keyboard Size"))
+# A legacy search hit may first open its enclosing category. Verify the
+# actual editor by its unique orientation control, not the shared toolbar title.
+orientation_id = pkg + ":id/keyboard_layout_orientation_selector"
+if not any(n.get("resource-id") == orientation_id for n in tree().iter()):
+    tap(("位置とサイズの設定(縦画面)", "Position and Size"), scroll=True)
+find(orientation_id, attribute="resource-id")
 root = tree()
 assert not any(n.get("resource-id") == pkg + ":id/keyboard_layout_type_selector" for n in root.iter()), "Unexpected layout selector"
 assert_absent(("TenKey", "スミレ入力 β", "Sumire β", "ローマ字 QWERTY", "Romaji QWERTY", "モールス", "Morse", "分割キーボードの位置とサイズ", "Split keyboard position and size"))
@@ -213,13 +231,17 @@ print("PASS ROMAJI-only size/position screen reads migrated size", flush=True)
 
 # The legacy keyboard list remains reachable through a verified search alias.
 reopen_home()
-open_search_result("choose layout", ("キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"))
+open_search_result("list keyboards", ("キーボードの選択", "Keyboard Selection", "キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"))
+if not any(n.get("resource-id") == pkg + ":id/keyboard_name" for n in tree().iter()):
+    tap(("キーボードの選択", "Keyboard Selection", "キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"), scroll=True)
 node=find(pkg + ":id/keyboard_name", attribute="resource-id")
 assert node.get("text") in ("QWERTY（ローマ字）", "QWERTY (Romaji)"), node.attrib
 rows=[n for n in tree().iter() if n.get("resource-id")==pkg+":id/keyboard_name"]
 assert len(rows)==1, [n.attrib for n in rows]
 assert_absent(("並べ替え", "Reorder", "かな（12キー）", "日本語 - 50音", "スミレ入力", "QWERTY（英字）", "モールス"))
 print("PASS fixed ROMAJI keyboard list, no alternate layouts or reorder", flush=True)
+
+
 
 # 9. Measure actual rendered keyboard height when changing upstream height preference (190dp vs 320dp)
 ime_id = pkg + "/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService"

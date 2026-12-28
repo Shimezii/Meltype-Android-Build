@@ -20,6 +20,8 @@ object LocalPrediction {
     @Volatile private var model=AdaptiveLexicon()
     @Volatile private var started=false
     @Volatile private var generation=0
+    // Guarded by this; queued writes coalesce already queued learning updates.
+    private var saveQueued=false
     // No personal text is exposed in status or production logs.
     @Volatile var status="未起動"
         private set
@@ -63,26 +65,38 @@ object LocalPrediction {
         val app=context.applicationContext
         val token=generation
         io.execute {
-            val snapshot=synchronized(this){
+            synchronized(this){
                 if(token!=generation)return@execute
                 model.learn(reading,raw,word,previous)
-                model
+                if(!saveQueued){
+                    saveQueued=true
+                    // FIFO: previously queued learns run before this snapshot is saved.
+                    io.execute { save(app,token) }
+                }
             }
-            runCatching {
-                val cipher=Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.ENCRYPT_MODE,key(true))
-                require(cipher.iv.size==12)
-                val encrypted=cipher.iv+cipher.doFinal(snapshot.encode())
-                val dest=file(app)
-                val stream=dest.startWrite()
-                try{stream.write(encrypted);dest.finishWrite(stream)}
-                catch(e:Exception){dest.failWrite(stream);throw e}
-            }.onSuccess { if(token==generation)status="保存済み" }
-             .onFailure { if(token==generation)status="保存失敗" }
         }
+    }
+    private fun save(app:Context,token:Int){
+        val snapshot=synchronized(this){
+            if(token!=generation)return
+            saveQueued=false
+            model
+        }
+        runCatching {
+            val cipher=Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE,key(true))
+            require(cipher.iv.size==12)
+            val encrypted=cipher.iv+cipher.doFinal(snapshot.encode())
+            val dest=file(app)
+            val stream=dest.startWrite()
+            try{stream.write(encrypted);dest.finishWrite(stream)}
+            catch(e:Exception){dest.failWrite(stream);throw e}
+        }.onSuccess { if(token==generation)status="保存済み" }
+         .onFailure { if(token==generation)status="保存失敗" }
     }
     @Synchronized fun clear(context:Context){
         generation++
+        saveQueued=false
         model=AdaptiveLexicon()
         status="消去済み"
         started=true
