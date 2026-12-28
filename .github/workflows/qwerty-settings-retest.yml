@@ -1,0 +1,38 @@
+name: Sumire Lab QWERTY settings retest (reuses emulator APK)
+on:
+  push:
+    branches: [sumire-lab-audit-qwerty]
+    paths: ['retest/qwerty_settings.py', '.github/workflows/qwerty-settings-retest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  settings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: emulator-only-do-not-install
+          run-id: 52271622908
+          github-token: ${{ github.token }}
+          path: retest-apk
+      - name: Enable virtual device
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          profile: pixel_6
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install retest-apk/candidate.apk
+            adb logcat -c
+            python3 retest/qwerty_settings.py || { adb logcat -d -b crash; adb shell dumpsys activity exit-info com.kazumaproject.markdownhelperkeyboard.shimezii.lab; exit 1; }
