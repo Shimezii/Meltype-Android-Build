@@ -3,11 +3,7 @@ from pathlib import Path
 import sys
 
 
-def _replace(file: Path, old: str, new: str):
-    s = file.read_text()
-    if s.count(old) != 1:
-        raise RuntimeError(f"{file}: expected one anchor: {old[:100]}")
-    file.write_text(s.replace(old, new))
+from patch_utils import replace as _replace
 
 
 def apply(file: Path):

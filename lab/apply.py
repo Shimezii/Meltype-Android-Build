@@ -3,6 +3,10 @@ from pathlib import Path
 from shutil import copy
 import sys
 from clipboard_patch import apply as patch_clipboard, apply_builtin as patch_builtin_clipboard
+from clipboard_ime_patch import apply as patch_ime_clipboard
+from patch_utils import replace, after
+from compact_packaging import apply as patch_compact_packaging
+from qwerty_only_patch import apply as patch_qwerty_only
 
 src = Path(__file__).resolve().parent
 root = Path(sys.argv[1])
@@ -15,15 +19,8 @@ ime = package / 'ime_service/IMEService.kt'
 grad = app / 'build.gradle'
 manifest = main / 'AndroidManifest.xml'
 assert abi in ('arm64-v8a','x86_64')
+patch_compact_packaging(grad)
 
-def replace(file, old, new):
-    s = file.read_text()
-    if s.count(old) != 1:
-        raise RuntimeError(f"{file}: {old[:64]} appears {s.count(old)} times")
-    file.write_text(s.replace(old,new))
-
-def after(file, anchor, body):
-    replace(file,anchor,anchor+'\n'+body)
 
 core_target = root/'core/src/main/java/lab/sumire'
 core_target.mkdir(parents=True,exist_ok=True)
@@ -42,15 +39,15 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.21.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.21.0').replace('@string/title_activity_main','Sumire Lab 0.21.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.22.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.22.0').replace('@string/title_activity_main','Sumire Lab 0.22.0'))
 # Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.21.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.22.0</string></resources>')
 
 # Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
 main_act = package/'setting_activity/MainActivity.kt'
@@ -115,6 +112,8 @@ for size_frag in [
     replace(size_frag,
             '        binding.tenkeyTooltipButton.visibility = visibility',
             '        binding.tenkeyTooltipButton.visibility = View.GONE')
+
+patch_qwerty_only(main)
 
 # Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
 for obj, hw, fw in [
@@ -405,119 +404,7 @@ replace(ime,'''        if (candidate.isZenzLiveLoadingSlot(insertString)) {
             }
         }''')
 
-# Offline rule-based clipboard auto-organization, deduplication (promote to top), and protected expiration.
-replace(ime,'''                        // 2. DBに保存されている最新のメタデータを取得
-                        val lastSavedItem = clipboardHistoryRepository.getLatestItem()
-
-                        // 3. 重複チェック
-                        // 最新の実データを取得して比較 (テキストのみ。画像はパス比較などで代用検討)
-                        val isDuplicate = if (lastSavedItem == null) {
-                            false
-                        } else {
-                            when {
-                                newItem is ClipboardItem.Text && lastSavedItem.itemType == ItemType.TEXT -> {
-                                    // DBのpreviewではなくファイルの実体と、現在のクリップボードを比較
-                                    val lastFullText = clipboardHistoryRepository.getFullText(lastSavedItem)
-                                    newItem.text == lastFullText
-                                }
-
-                                else -> false // 画像の厳密な比較はコストが高いため、一旦 false
-                            }
-                        }
-
-                        // 4. 重複していなければ保存
-                        if (!isDuplicate) {
-                            if (isClipboardHistoryFeatureEnabled) {
-                                Timber.d("Saving new clipboard item to file and DB.")
-                                // ここで Repository の新メソッドを呼ぶ (ファイル保存 + DB挿入)
-                                clipboardHistoryRepository.insertFromClipboard(newItem)
-                                cleanupExpiredClipboardItemsIfNeededNow()
-                            }
-                        }''','''                        val labGroups = lab.sumire.ClipboardGroups(this@IMEService)
-                        val autoOrg = labGroups.isAutoOrganizeEnabled()
-                        var promotedDuplicate = false
-                        if (autoOrg && newItem is ClipboardItem.Text) {
-                            val snapshotItems = clipboardHistoryRepository.getHistorySnapshot()
-                            val existing = snapshotItems.firstOrNull { cand ->
-                                cand.itemType == ItemType.TEXT &&
-                                    clipboardHistoryRepository.getFullText(cand) == newItem.text
-                            }
-                            if (existing != null) {
-                                clipboardHistoryRepository.update(existing.copy(timestamp = System.currentTimeMillis()))
-                                promotedDuplicate = true
-                            }
-                        }
-                        val lastSavedItem = if (promotedDuplicate) null else clipboardHistoryRepository.getLatestItem()
-                        val isDuplicate = promotedDuplicate || if (lastSavedItem == null) {
-                            false
-                        } else {
-                            when {
-                                newItem is ClipboardItem.Text && lastSavedItem.itemType == ItemType.TEXT -> {
-                                    val lastFullText = clipboardHistoryRepository.getFullText(lastSavedItem)
-                                    newItem.text == lastFullText
-                                }
-                                else -> false
-                            }
-                        }
-                        if (!isDuplicate && isClipboardHistoryFeatureEnabled) {
-                            Timber.d("Saving new clipboard item to file and DB.")
-                            clipboardHistoryRepository.insertFromClipboard(newItem)
-                            if (autoOrg) {
-                                val saved = clipboardHistoryRepository.getLatestItem()
-                                if (saved != null) {
-                                    val slot = lab.sumire.ClipboardClassifier.classify(
-                                        if (newItem is ClipboardItem.Text) newItem.text else null,
-                                        newItem is ClipboardItem.Image,
-                                        isSensitive
-                                    )
-                                    labGroups.autoAssign(saved.id, slot, saved.isPinned, isSensitive)
-                                    withContext(Dispatchers.Main.immediate) {
-                                        if (currentClipboardItems.isNotEmpty()) clipboardFloat?.updateItems(currentClipboardItems)
-                                    }
-                                }
-                            }
-                            cleanupExpiredClipboardItemsIfNeededNow()
-                        }''')
-replace(ime,'''    private suspend fun cleanupExpiredClipboardItemsIfNeededNow() {
-        if (!isClipboardUnpinnedAutoDeleteEnabled()) return
-        clipboardHistoryRepository.deleteExpiredUnpinnedItems(clipboardUnpinnedRetentionHours())
-    }
-
-    private fun filterClipboardHistoryListByRetention(
-        historyList: List<ClipboardHistoryItem>
-    ): List<ClipboardHistoryItem> {
-        if (!isClipboardUnpinnedAutoDeleteEnabled()) return historyList
-        val threshold = System.currentTimeMillis() -
-                clipboardUnpinnedRetentionHours() * 60L * 60L * 1000L
-        return historyList.filter { item ->
-            item.isPinned || item.timestamp >= threshold
-        }
-    }''','''    private suspend fun cleanupExpiredClipboardItemsIfNeededNow() {
-        if (!isClipboardUnpinnedAutoDeleteEnabled()) return
-        val groups = lab.sumire.ClipboardGroups(this@IMEService)
-        val threshold = System.currentTimeMillis() -
-                clipboardUnpinnedRetentionHours() * 60L * 60L * 1000L
-        val expired = clipboardHistoryRepository.getHistorySnapshot().filter { item ->
-            item.timestamp < threshold && lab.sumire.ClipboardClassifier.canAutoDelete(item.isPinned, groups.isManual(item.id))
-        }
-        expired.forEach { item ->
-            clipboardHistoryRepository.deleteById(item.id)
-            groups.remove(item.id)
-        }
-    }
-
-    private fun filterClipboardHistoryListByRetention(
-        historyList: List<ClipboardHistoryItem>
-    ): List<ClipboardHistoryItem> {
-        if (!isClipboardUnpinnedAutoDeleteEnabled()) return historyList
-        val groups = lab.sumire.ClipboardGroups(this@IMEService)
-        val threshold = System.currentTimeMillis() -
-                clipboardUnpinnedRetentionHours() * 60L * 60L * 1000L
-        return historyList.filter { item ->
-            !lab.sumire.ClipboardClassifier.canAutoDelete(item.isPinned, groups.isManual(item.id)) || item.timestamp >= threshold
-        }
-    }''')
-after(ime,'            clipboardHistoryRepository.deleteById(id)','            lab.sumire.ClipboardGroups(this@IMEService).remove(id)')
+patch_ime_clipboard(ime)
 
 # Zenz already supports context: widen the upstream eight-character lookback
 # only in normal non-private editors. Remove raw editor text from debug logging.
@@ -885,4 +772,5 @@ replace(ime, '''        conversionLearningSession.beginIfNeeded(originalReading)
         conversionLearningSession.record(
             LearningFragment(
                 reading = segmentReading,''')
+
 

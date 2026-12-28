@@ -1,0 +1,57 @@
+{
+  "version": "0.20.0",
+  "apk_bytes": 237446275,
+  "apk_sha256": "42291c0ce52f1256d4de9bddd87d00db8c684261d28cabf61cb70db2dc251483",
+  "runtime_dictionaries": {
+    "system/system.compact.kdict": {
+      "bytes": 14477832,
+      "sha256": "8531706df9eb3ec3f067bbb33c2da64a67f8ae7a1c2c8d78b65ca27281ceeb33"
+    },
+    "system/system_reverse.kdr1": {
+      "bytes": 2736048,
+      "sha256": "52352a9822585ba050e5fc813eb6d5493e43d28388a3a3d846b46892fa5051eb"
+    },
+    "categories/classified.compact.kdict": {
+      "bytes": 16230608,
+      "sha256": "93b7465dc14e75bd66e1915032dcb9c13b34ef9539c818f01dcc110d18d7fd0d"
+    },
+    "english/reading.compact": {
+      "bytes": 11292180,
+      "sha256": "520428683454fc20f558c3fa4bd95022df5d040063b900cd14c88de91976284a"
+    },
+    "english/word.compact": {
+      "bytes": 4242431,
+      "sha256": "95c0f23ac1b7f6047fac6c644225188048b9ae8d9f773d481242b2d794993799"
+    },
+    "english/token.compact": {
+      "bytes": 5398586,
+      "sha256": "e7ce49241e28427afe55e8052ea9db11d9b78078c9f8bdb35f273e81399ad4c4"
+    },
+    "english/english.lookup.index": {
+      "bytes": 19805648,
+      "sha256": "291553218e18fa6ead92ea825743fb4d9e8545fb38a7f822eb519383d95b001d"
+    },
+    "english/grammar/categories.erol": {
+      "bytes": 6156969,
+      "sha256": "de5d9a15c9b4a67a4c35cdf4a11e80736042a3945ac80b78b50de9619af7794d"
+    }
+  },
+  "retained_assets": {
+    "assets/nazuna/nazuna-xsmall-q4_k_m.gguf": {
+      "bytes": 21955904,
+      "sha256": "7d0402f19eb824539d49b915a85145c5940190323a38aeaacc0dbb13d440e74b"
+    },
+    "assets/ggml-model-Q5_K_M.gguf": {
+      "bytes": 20970304,
+      "sha256": "00c64b3d318045a708d0cad5434faccab10f5481a49e6362864551fd0995fa58"
+    },
+    "assets/lab/english.txt": {
+      "bytes": 2213246,
+      "sha256": "aebeed74b7382f811593d024885aec9c40e906fa9e8e6068edd385108345eb75"
+    },
+    "assets/lab/english-readings.tsv": {
+      "bytes": 24832668,
+      "sha256": "42e02933415ff4032a9aeab9e12804420b4360477415706793ee32bda8670127"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-name: Sumire Lab 0.21.0
+name: Sumire Lab 0.22.0
 on:
   push:
     branches: [sumire-lab-v01]
@@ -118,7 +118,7 @@ jobs:
           for attempt in 1 2 3; do
             args=()
             if [ "$attempt" -gt 1 ]; then args+=(--refresh-dependencies); fi
-            if bash gradlew :app:assembleFullStandardDebug -PsplitApks -PbundleZenzModel=true -PzenzDebugNativeAbis=${{ matrix.abi }} "${args[@]}" --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
+            if bash gradlew :app:assembleFullStandardDebug -PsplitApks -PlabCompactAssets -PbundleZenzModel=true -PzenzDebugNativeAbis=${{ matrix.abi }} "${args[@]}" --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
             sleep 30
           done
           exit 1
@@ -138,6 +138,14 @@ jobs:
           grep 'assets/lab/CMUdict-LICENSE.txt' "$RUNNER_TEMP/files"
           grep 'ggml-model-Q5_K_M.gguf' "$RUNNER_TEMP/files"
           grep 'nazuna.*\.gguf' "$RUNNER_TEMP/files"
+          set -o pipefail
+          python3 audit/apk_audit.py candidate.apk --baseline audit/baseline-0.20.0.json --compact --output apk-audit.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: compact-audit-${{ matrix.abi }}
+          path: apk-audit.json
+          retention-days: 14
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: internal-only-do-not-install
@@ -201,6 +209,8 @@ jobs:
           "$bt/aapt" dump badging staging/candidate.apk > "$RUNNER_TEMP/info"
           grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='$((1001+3*GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/info"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
+          grep -F "versionName='0.22.0-lab'" "$RUNNER_TEMP/info"
+          test "$((1001+3*GITHUB_RUN_NUMBER))" -gt 1145
       - name: Sign with the owner's persistent key
         env:
           SUMIRE_SIGNING_KEY: ${{ secrets.SUMIRE_SIGNING_KEY }}
