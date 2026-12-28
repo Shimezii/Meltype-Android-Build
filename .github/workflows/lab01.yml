@@ -1,28 +1,13 @@
-name: Sumire Lab 0.21.0
+name: Sumire Lab compact audit (not for installation)
 on:
   push:
-    branches: [sumire-lab-v01]
-    paths: ['lab/**', 'core/**', 'device/**', 'sign/**', '.github/workflows/lab01.yml', 'build-request.txt']
+    branches: [sumire-lab-audit]
+    paths: ['lab/**', 'core/**', 'device/**', 'sign/**', '.github/workflows/lab01.yml', 'build-request.txt', 'audit/**']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  signing-ready:
-    runs-on: ubuntu-24.04
-    outputs:
-      ready: ${{ steps.check.outputs.ready }}
-    steps:
-      - id: check
-        env:
-          CONFIGURED: ${{ secrets.SUMIRE_SIGNING_KEY != '' }}
-        run: |
-          echo "ready=$CONFIGURED" >> "$GITHUB_OUTPUT"
-          if [ "$CONFIGURED" != true ]; then
-            echo "Set SUMIRE_SIGNING_KEY and re-run all jobs. See docs/README.md. No APK generated." >> "$GITHUB_STEP_SUMMARY"
-          fi
   build:
-    needs: signing-ready
-    if: needs['signing-ready'].outputs.ready == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -118,7 +103,7 @@ jobs:
           for attempt in 1 2 3; do
             args=()
             if [ "$attempt" -gt 1 ]; then args+=(--refresh-dependencies); fi
-            if bash gradlew :app:assembleFullStandardDebug -PsplitApks -PbundleZenzModel=true -PzenzDebugNativeAbis=${{ matrix.abi }} "${args[@]}" --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
+            if bash gradlew :app:assembleFullStandardDebug -PsplitApks -PlabCompactAssets -PbundleZenzModel=true -PzenzDebugNativeAbis=${{ matrix.abi }} "${args[@]}" --no-daemon --max-workers=1 --stacktrace; then exit 0; fi
             sleep 30
           done
           exit 1
@@ -138,19 +123,14 @@ jobs:
           grep 'assets/lab/CMUdict-LICENSE.txt' "$RUNNER_TEMP/files"
           grep 'ggml-model-Q5_K_M.gguf' "$RUNNER_TEMP/files"
           grep 'nazuna.*\.gguf' "$RUNNER_TEMP/files"
+          set -o pipefail
+          python3 audit/apk_audit.py candidate.apk --baseline audit/baseline-0.20.0.json --compact --output apk-audit.json | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         with:
-          name: internal-only-do-not-install
-          path: candidate.apk
-          retention-days: 1
+          name: compact-audit-${{ matrix.abi }}
+          path: apk-audit.json
+          retention-days: 14
           if-no-files-found: error
-        if: matrix.abi == 'arm64-v8a'
-      - uses: actions/upload-artifact@v7
-        if: matrix.abi == 'x86_64'
-        with:
-          name: emulator-only
-          path: candidate.apk
-          retention-days: 1
       - name: Build disposable editor
         if: matrix.abi == 'x86_64'
         run: bash device/editor.sh
@@ -172,137 +152,9 @@ jobs:
             adb install editor.apk
             adb logcat -c
             bash device/test.sh || { adb logcat -d -b crash; adb shell dumpsys activity exit-info com.kazumaproject.markdownhelperkeyboard.shimezii.lab; exit 1; }
+            adb shell run-as com.kazumaproject.markdownhelperkeyboard.shimezii.lab du -sk no_backup/bundled-dictionaries || true
+            adb shell dumpsys meminfo com.kazumaproject.markdownhelperkeyboard.shimezii.lab | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL SWAP' || true
       - name: Diagnose emulator
         if: failure() && matrix.abi == 'x86_64'
         run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
 
-  publish:
-    needs: build
-    runs-on: ubuntu-24.04
-    if: github.ref == 'refs/heads/sumire-lab-v01' && github.repository == 'Shimezii/Meltype-Android-Build'
-    timeout-minutes: 12
-    outputs:
-      apk_name: ${{ steps.filename.outputs.apk_name }}
-      artifact_name: ${{ steps.filename.outputs.artifact_name }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-          sparse-checkout: sign
-      - uses: actions/download-artifact@v5
-        with:
-          name: internal-only-do-not-install
-          path: staging
-      - name: Verify ARM64 candidate
-        run: |
-          bt="$ANDROID_HOME/build-tools/36.0.0"
-          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
-          "$bt/apksigner" verify staging/candidate.apk
-          "$bt/aapt" dump badging staging/candidate.apk > "$RUNNER_TEMP/info"
-          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab' versionCode='$((1001+3*GITHUB_RUN_NUMBER))'" "$RUNNER_TEMP/info"
-          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/info"
-      - name: Sign with the owner's persistent key
-        env:
-          SUMIRE_SIGNING_KEY: ${{ secrets.SUMIRE_SIGNING_KEY }}
-        run: |
-          set -euo pipefail
-          if [ -z "$SUMIRE_SIGNING_KEY" ]; then
-            echo "::error::Set SUMIRE_SIGNING_KEY once. See docs/README.md. No temporary signing fallback."
-            exit 1
-          fi
-          umask 077
-          temp=$(mktemp -d)
-          trap 'rm -rf "$temp"' EXIT
-          /usr/bin/python3 sign/material.py "$temp"
-          unset SUMIRE_SIGNING_KEY
-          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
-          "$signer" sign --key "$temp/key.pk8" --cert "$temp/cert.der" --out Sumire-Lab-Update.apk staging/candidate.apk
-          "$signer" verify --print-certs Sumire-Lab-Update.apk > "$temp/verified"
-          fp=$(sha256sum "$temp/cert.der" | cut -d' ' -f1)
-          test "$fp" = "8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98"
-          grep -F "Signer #1 certificate SHA-256 digest: $fp" "$temp/verified" >> "$GITHUB_STEP_SUMMARY"
-          sha256sum Sumire-Lab-Update.apk >> "$GITHUB_STEP_SUMMARY"
-      - name: Name verified APK from manifest version
-        id: filename
-        run: |
-          set -euo pipefail
-          apk_name=$(python3 sign/apk-name.py "$RUNNER_TEMP/info")
-          mv Sumire-Lab-Update.apk "$apk_name"
-          sha256sum "$apk_name" >> "$GITHUB_STEP_SUMMARY"
-          echo "apk_name=$apk_name" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=${apk_name%.apk}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ steps.filename.outputs.artifact_name }}
-          path: ${{ steps.filename.outputs.apk_name }}
-          retention-days: 14
-          if-no-files-found: error
-
-  direct-apk:
-    needs: publish
-    runs-on: ubuntu-24.04
-    timeout-minutes: 12
-    if: github.ref == 'refs/heads/sumire-lab-v01' && github.repository == 'Shimezii/Meltype-Android-Build'
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-          sparse-checkout: |
-            sign
-            docs
-      - uses: actions/download-artifact@v5
-        with:
-          name: ${{ needs.publish.outputs.artifact_name }}
-      - name: Verify and publish existing signed APK and report
-        env:
-          GH_TOKEN: ${{ github.token }}
-          APK_NAME: ${{ needs.publish.outputs.apk_name }}
-        run: |
-          set -euo pipefail
-          bt="$ANDROID_HOME/build-tools/36.0.0"
-          test -x "$bt/apksigner" || sdkmanager "build-tools;36.0.0"
-          "$bt/apksigner" verify --verbose --print-certs "$APK_NAME" > verified.txt
-          grep -F 'Signer #1 certificate SHA-256 digest: 8e80947447cd74a848fe0df98ba8c425f31546a796044268238401f59b677a98' verified.txt
-          "$bt/aapt" dump badging "$APK_NAME" > info.txt
-          grep -F "package: name='com.kazumaproject.markdownhelperkeyboard.shimezii.lab'" info.txt
-          grep -F "native-code: 'arm64-v8a'" info.txt
-          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" info.txt)
-          code=$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" info.txt)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-lab$ && "$code" =~ ^[0-9]+$ ]]
-          test "$APK_NAME" = "$(python3 sign/apk-name.py info.txt)"
-          ver="${version%-lab}"
-          tag="sumire-lab-${ver}-$code"
-          sha256sum "$APK_NAME" > SHA256SUMS.txt
-          REPORT_SRC="docs/REPORT-${ver}.md"
-          REPORT_NAME="Sumire-Lab-${ver}-REPORT.md"
-          test -s "$REPORT_SRC"
-          cp "$REPORT_SRC" "$REPORT_NAME"
-          apk_sha=$(cut -d' ' -f1 SHA256SUMS.txt)
-          {
-            echo ""
-            echo "## CI ビルド・公開メタデータ（自動追記）"
-            echo "- **versionName / versionCode**: \`$version\` / \`$code\`"
-            echo "- **コミット**: \`$GITHUB_SHA\`"
-            echo "- **Actions Run**: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-            echo "- **APK SHA-256**: \`$apk_sha\`"
-            echo "- **APK**: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME"
-            echo "- **SHA256SUMS**: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/SHA256SUMS.txt"
-            echo "- **REPORT**: https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$REPORT_NAME"
-          } >> "$REPORT_NAME"
-          test -s "$REPORT_NAME"
-          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$tag" "$APK_NAME" SHA256SUMS.txt "$REPORT_NAME" \
-              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-              --title "Sumire Lab $version (ARM64)" \
-              --notes "Direct APK for in-place update. Build: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          fi
-          curl --fail --location --max-time 100 --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME" -o downloaded.apk
-          cmp "$APK_NAME" downloaded.apk
-          curl --fail --location --max-time 100 --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$REPORT_NAME" -o downloaded-report.md
-          test -s downloaded-report.md
-          cmp "$REPORT_NAME" downloaded-report.md
-          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$APK_NAME" >> "$GITHUB_STEP_SUMMARY"
-          echo "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$REPORT_NAME" >> "$GITHUB_STEP_SUMMARY"

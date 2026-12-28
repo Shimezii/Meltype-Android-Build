@@ -3,6 +3,8 @@ from pathlib import Path
 from shutil import copy
 import sys
 from clipboard_patch import apply as patch_clipboard, apply_builtin as patch_builtin_clipboard
+from patch_utils import replace, after
+from compact_packaging import apply as patch_compact_packaging
 
 src = Path(__file__).resolve().parent
 root = Path(sys.argv[1])
@@ -15,15 +17,8 @@ ime = package / 'ime_service/IMEService.kt'
 grad = app / 'build.gradle'
 manifest = main / 'AndroidManifest.xml'
 assert abi in ('arm64-v8a','x86_64')
+patch_compact_packaging(grad)
 
-def replace(file, old, new):
-    s = file.read_text()
-    if s.count(old) != 1:
-        raise RuntimeError(f"{file}: {old[:64]} appears {s.count(old)} times")
-    file.write_text(s.replace(old,new))
-
-def after(file, anchor, body):
-    replace(file,anchor,anchor+'\n'+body)
 
 core_target = root/'core/src/main/java/lab/sumire'
 core_target.mkdir(parents=True,exist_ok=True)
