@@ -87,22 +87,27 @@ public final class Words {
         return input;
     }
 
-    static boolean near(char a,char b){
+    private static final int[] NEAR=new int[26];
+    static {
         String rows="qwertyuiopasdfghjklzxcvbnm";
-        int i=rows.indexOf(a),j=rows.indexOf(b);
-        if(i<0||j<0)return false;
-        int y=i<10?0:i<19?1:2, z=j<10?0:j<19?1:2;
         double[] start={0,9.75,18.25};
-        return Math.abs(y-z)<=1 && Math.abs(i-start[y]-j+start[z])<=1.01;
+        for(int i=0;i<rows.length();i++)for(int j=0;j<rows.length();j++){
+            int y=i<10?0:i<19?1:2, z=j<10?0:j<19?1:2;
+            if(Math.abs(y-z)<=1 && Math.abs(i-start[y]-j+start[z])<=1.01)
+                NEAR[rows.charAt(i)-'a']|=1<<(rows.charAt(j)-'a');
+        }
+    }
+    static boolean near(char a,char b){
+        return a>='a'&&a<='z'&&b>='a'&&b<='z'&&(NEAR[a-'a']&(1<<(b-'a')))!=0;
     }
     static boolean oneEdit(String a,String b){
         if(Math.abs(a.length()-b.length())>1||a.equals(b))return false;
         if(a.length()>b.length())return oneEdit(b,a);
         int i=0;
         while(i<a.length()&&a.charAt(i)==b.charAt(i))i++;
-        if(a.length()<b.length())return a.substring(i).equals(b.substring(i+1));
-        if(near(a.charAt(i),b.charAt(i))&&a.substring(i+1).equals(b.substring(i+1)))return true;
-        return i+1<a.length()&&a.charAt(i)==b.charAt(i+1)&&a.charAt(i+1)==b.charAt(i)&&a.substring(i+2).equals(b.substring(i+2));
+        if(a.length()<b.length())return a.regionMatches(i,b,i+1,a.length()-i);
+        if(near(a.charAt(i),b.charAt(i))&&a.regionMatches(i+1,b,i+1,a.length()-i-1))return true;
+        return i+1<a.length()&&a.charAt(i)==b.charAt(i+1)&&a.charAt(i+1)==b.charAt(i)&&a.regionMatches(i+2,b,i+2,a.length()-i-2);
     }
     public static String normalize(String s){
         StringBuilder b=new StringBuilder();
@@ -176,13 +181,17 @@ public final class Words {
         final Map<String,List<String>> entries = new HashMap<>();
         ShortcutIndex(String source) {
             this.source=source;
-            int seen=0;
-            for(String line:source.split("\\n",-1)){
-                if(seen++>=MAX_SHORTCUTS)break;
-                int at=line.indexOf('=');
-                if(at<=0||at==line.length()-1)continue;
-                String code=normalize(line.substring(0,at).trim());
-                String value=line.substring(at+1).trim();
+            int start=0;
+            for(int seen=0;seen<MAX_SHORTCUTS&&start<=source.length();seen++){
+                int end=source.indexOf('\n',start);
+                if(end<0)end=source.length();
+                int from=start;
+                start=end+1;
+                int at=from;
+                while(at<end&&source.charAt(at)!='=')at++;
+                if(at<=from||at>=end-1)continue;
+                String code=normalize(source.substring(from,at).trim());
+                String value=source.substring(at+1,end).trim();
                 if(code.length()<1||code.length()>48||value.isEmpty()||value.length()>240)continue;
                 entries.computeIfAbsent(code,k->new ArrayList<>()).add(value);
             }
@@ -197,13 +206,35 @@ public final class Words {
         }
         return current;
     }
+    private static boolean enough(Set<String> found,String input){
+        return found.size()-(found.contains(input)?1:0)-(found.contains("")?1:0)>=4;
+    }
+    private static void appendValues(Set<String> found,List<String> values,String input){
+        for(String value:values){
+            if(enough(found,input))break;
+            found.add(value);
+        }
+    }
+    private static void appendMatches(Set<String> found,Map<String,String> source,String prefix,String input,boolean edits){
+        for(Map.Entry<String,String> entry:source.entrySet()){
+            if(enough(found,input))break;
+            if(edits?oneEdit(prefix,entry.getKey()):entry.getKey().startsWith(prefix))
+                found.add(entry.getValue());
+        }
+    }
+    private static List<String> finish(Set<String> found,String input){
+        found.remove("");found.remove(input);
+        List<String> out=new ArrayList<>(found);
+        return out.subList(0,Math.min(out.size(),4));
+    }
     public static List<String> suggest(String input,String raw,String custom,boolean dictionary,boolean typo,boolean english){
         if(input.isEmpty()||input.length()>48)return Collections.emptyList();
         String kana=normalize(input), key=normalize(raw.isEmpty()?input:raw);
         Set<String> found=new LinkedHashSet<>();
         ShortcutIndex customIndex=shortcuts(custom);
-        found.addAll(customIndex.entries.getOrDefault(kana,Collections.emptyList()));
-        if(!key.equals(kana))found.addAll(customIndex.entries.getOrDefault(key,Collections.emptyList()));
+        appendValues(found,customIndex.entries.getOrDefault(kana,Collections.emptyList()),input);
+        if(!key.equals(kana))appendValues(found,customIndex.entries.getOrDefault(key,Collections.emptyList()),input);
+        if(enough(found,input))return finish(found,input);
         if(dictionary){
             // Japanese words such as 愛 remain normal conversion candidates.
             // Do not automatically rewrite ambiguous two-letter input.
@@ -233,15 +264,14 @@ public final class Words {
             // Exact pronunciations first, then bounded prefix completion.
             String readExact=readings.get(kana);
             if(readExact!=null)found.add(readExact);
-            if(kana.length()>=2)readings.forEach((k,v)->{if(k.startsWith(kana))found.add(v);});
-            if(key.length()>=3)latin.forEach((k,v)->{if(k.startsWith(key))found.add(v);});
+            if(kana.length()>=2)appendMatches(found,readings,kana,input,false);
+            if(key.length()>=3)appendMatches(found,latin,key,input,false);
         }
         if(typo&&key.length()>=4&&key.length()<=20)
-            latin.forEach((k,v)->{if(oneEdit(key,k))found.add(v);});
+            appendMatches(found,latin,key,input,true);
         if(english&&!raw.isEmpty())found.add(raw);
-        found.remove(""); found.remove(input);
-        List<String> out=new ArrayList<>(found);
-        return out.subList(0,Math.min(out.size(),4));
+        return finish(found,input);
     }
 }
+
 

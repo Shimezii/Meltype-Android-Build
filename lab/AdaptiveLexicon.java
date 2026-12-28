@@ -64,13 +64,15 @@ public final class AdaptiveLexicon {
         if(!valid(reading))return Collections.emptyList();
         String r=Words.normalize(reading), a=Words.normalize(raw==null?"":raw);
         boolean useRaw=roman(a)&&a.length()>=3;
+        boolean readingPrefix=r.length()>=(roman(r)?3:2);
+        boolean allowCorrection=typo&&useRaw&&a.length()>=4;
         Map<String,Integer> result=new LinkedHashMap<>();
         for(int i=entries.size()-1;i>=0;i--){
             Entry e=entries.get(i);
             boolean exact=r.equals(e.reading)||(useRaw&&a.equals(e.raw));
-            boolean prefix=(r.length()>=(roman(r)?3:2)&&e.reading.startsWith(r))||
+            boolean prefix=(readingPrefix&&e.reading.startsWith(r))||
                 (useRaw&&e.raw.startsWith(a));
-            boolean correction=typo&&e.count>=2&&useRaw&&a.length()>=4&&e.raw.length()>=4&&Words.oneEdit(a,e.raw);
+            boolean correction=!exact&&!prefix&&allowCorrection&&e.count>=2&&e.raw.length()>=4&&Words.oneEdit(a,e.raw);
             if(!exact&&!prefix&&!correction)continue;
             // Never replace composition; expose at most three suggestions.
             int score=(exact?100:prefix?70:40)+Math.min(15,e.count*3);
@@ -111,3 +113,4 @@ public final class AdaptiveLexicon {
         return model;
     }
 }
+

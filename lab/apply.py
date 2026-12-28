@@ -31,7 +31,7 @@ for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','LatestWorkQueue.java','TextActions.java','LocalTextDialog.kt','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -605,7 +605,7 @@ if abi == 'x86_64':
                 if(token==generation)status="保存済み"
                 android.util.Log.i("LabTestKey","model-saved")
             }''')
-    after(target/'Lab.kt','val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()','''
+    after(target/'Lab.kt','val personal=if(full && adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,typo) else emptyList()','''
         if (personal.contains("software") && (raw=="sof" || Words.normalize(input)=="そf")) android.util.Log.i("LabTestKey","adaptive-ok")''')
     after(target/'Lab.kt','        val snapshot=trace','''        android.util.Log.i("LabTestKey","fixture raw="+snapshot.second+" shown="+snapshot.first)''')
     after(q,'super.onLayout(changed, left, top, right, top + base)','''
@@ -777,6 +777,7 @@ replace(ime, '''        conversionLearningSession.beginIfNeeded(originalReading)
         conversionLearningSession.record(
             LearningFragment(
                 reading = segmentReading,''')
+
 
 
 

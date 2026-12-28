@@ -71,7 +71,9 @@ object LabSettingsBinder {
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         box.addView(TextView(context).apply {
-            text = "Sumire Lab 0.21.0"
+            val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+                .getOrNull()?.removeSuffix("-lab")
+            text = if (version.isNullOrBlank()) "Sumire Lab" else "Sumire Lab $version"
             textSize = 14f
             setTypeface(null, Typeface.BOLD)
             setTextColor(attrColor(androidx.appcompat.R.attr.colorPrimary, 0xFF245896.toInt()))
@@ -142,7 +144,7 @@ object LabSettingsBinder {
         ensureMigrated(ctx)
         val prefs = ctx.getSharedPreferences("lab01", Context.MODE_PRIVATE)
         when (name) {
-            "AiConversionPreferenceFragment" -> bindAi(ctx, prefScreen, prefs)
+            "AiConversionPreferenceFragment" -> bindAi(fragment, ctx, prefScreen, prefs)
             "CandidateConversionPreferenceFragment" -> bindConversionAndLearning(ctx, prefScreen, prefs)
             "DictionaryPreferenceFragment" -> bindDictionary(ctx, prefScreen, prefs)
             "ClipboardShortcutPreferenceFragment" -> bindClipboard(ctx, prefScreen, prefs)
@@ -215,7 +217,7 @@ object LabSettingsBinder {
         cat.addPreference(sb)
     }
 
-    private fun bindAi(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+    private fun bindAi(fragment: PreferenceFragmentCompat, ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
         val cat = addCategory(ctx, screen, "Lab AI・日英判定", -10, true)
         addSwitch(ctx, cat, prefs, "enabled", "Lab 拡張を使う", true)
         addSwitch(
@@ -264,11 +266,10 @@ object LabSettingsBinder {
             isPersistent = false
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
-                AlertDialog.Builder(ctx)
-                    .setTitle("端末内AI文章操作")
-                    .setMessage("AIのモデル設定から対応する汎用GGUFまたはLiteRTモデルを取り込み、選択・有効化してください。NazunaやZenzは通常の変換用であり、ここでは使用しません。入力中の文章からAI操作（カスタムプロンプト）を選ぶと、明示的な操作で端末内推論を行います。AI操作一覧で表示件数・有効なテンプレートを調整できます。既存のプロンプト作成はモデルなしでも利用できます。")
-                    .setPositiveButton("閉じる", null)
-                    .show()
+                val manager = fragment.parentFragmentManager
+                if (!manager.isStateSaved && manager.findFragmentByTag(LocalTextDialog.TAG)==null) {
+                    LocalTextDialog().showNow(manager, LocalTextDialog.TAG)
+                }
                 true
             }
         })
@@ -508,3 +509,4 @@ object LabSettingsBinder {
         else -> "未起動"
     }
 }
+

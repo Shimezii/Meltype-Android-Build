@@ -1,6 +1,80 @@
 package lab.sumire;
 public class Checks {
+    private static boolean originalNear(char a,char b){
+        String rows="qwertyuiopasdfghjklzxcvbnm";
+        int i=rows.indexOf(a),j=rows.indexOf(b);
+        if(i<0||j<0)return false;
+        int y=i<10?0:i<19?1:2,z=j<10?0:j<19?1:2;
+        double[] start={0,9.75,18.25};
+        return Math.abs(y-z)<=1 && Math.abs(i-start[y]-j+start[z])<=1.01;
+    }
+    private static boolean originalEdit(String a,String b){
+        if(Math.abs(a.length()-b.length())>1||a.equals(b))return false;
+        if(a.length()>b.length())return originalEdit(b,a);
+        int i=0;
+        while(i<a.length()&&a.charAt(i)==b.charAt(i))i++;
+        if(a.length()<b.length())return a.substring(i).equals(b.substring(i+1));
+        if(originalNear(a.charAt(i),b.charAt(i))&&a.substring(i+1).equals(b.substring(i+1)))return true;
+        return i+1<a.length()&&a.charAt(i)==b.charAt(i+1)&&a.charAt(i+1)==b.charAt(i)&&a.substring(i+2).equals(b.substring(i+2));
+    }
+    private static void await(java.util.concurrent.CountDownLatch latch) {
+        try {
+            if(!latch.await(5,java.util.concurrent.TimeUnit.SECONDS))throw new AssertionError("queue timeout");
+        } catch(InterruptedException e){Thread.currentThread().interrupt();throw new AssertionError(e);}
+    }
+    private static void latestQueueChecks() throws Exception {
+        var queue=new LatestWorkQueue();
+        var started=new java.util.concurrent.CountDownLatch(1);
+        var unblock=new java.util.concurrent.CountDownLatch(1);
+        var latest=new java.util.concurrent.CountDownLatch(1);
+        var events=new java.util.concurrent.CopyOnWriteArrayList<Integer>();
+        try {
+            queue.submitLatest(()->{started.countDown();await(unblock);events.add(-1);});
+            await(started);
+            for(int i=0;i<500;i++){
+                final int n=i;
+                queue.submitLatest(()->{events.add(n);if(n==499)latest.countDown();});
+            }
+            unblock.countDown();
+            await(latest);
+            assert events.equals(java.util.List.of(-1,499)):events;
+            var started2=new java.util.concurrent.CountDownLatch(1);
+            var unblock2=new java.util.concurrent.CountDownLatch(1);
+            var done=new java.util.concurrent.CountDownLatch(1);
+            queue.submitLatest(()->{started2.countDown();await(unblock2);});
+            await(started2);
+            queue.submitLatest(()->events.add(500));
+            queue.discard();
+            queue.submitLatest(()->events.add(501));
+            queue.barrier(()->events.add(502));
+            queue.submitLatest(()->{events.add(503);done.countDown();});
+            unblock2.countDown();
+            await(done);
+            assert events.equals(java.util.List.of(-1,499,502,503)):events;
+        } finally {
+            unblock.countDown();queue.shutdown();
+            assert queue.awaitTermination(6,java.util.concurrent.TimeUnit.SECONDS);
+        }
+    }
     public static void main(String[] args) throws Exception{
+        latestQueueChecks();
+        assert TextActions.size()==5;
+        var actionKeys=new java.util.HashSet<String>();
+        for(int i=0;i<TextActions.size();i++){
+            assert actionKeys.add(TextActions.key(i));
+            assert !TextActions.title(i).isBlank() && !TextActions.instruction(i).isBlank();
+        }
+        for(char a='a';a<='z';a++)for(char b='a';b<='z';b++)
+            assert Words.near(a,b)==originalNear(a,b);
+        var random=new java.util.Random(111);
+        String alphabet="abcqwertyuiop012あ";
+        for(int n=0;n<10000;n++){
+            StringBuilder a=new StringBuilder(),b=new StringBuilder();
+            for(int i=random.nextInt(8);i>0;i--)a.append(alphabet.charAt(random.nextInt(alphabet.length())));
+            for(int i=random.nextInt(8);i>0;i--)b.append(alphabet.charAt(random.nextInt(alphabet.length())));
+            assert Words.oneEdit(a.toString(),b.toString())==originalEdit(a.toString(),b.toString());
+        }
+        assert Words.suggest("test","test","invalid\n=wrong\ntest=first\n\ntest=second\n",false,false,false).equals(java.util.List.of("first","second"));
         assert KeyUsage.KEYS.size()==52;
         assert EditorPolicy.classify(0xac001,0x40000006)==EditorPolicy.Mode.READ_ONLY;
         assert EditorPolicy.classify(0x80011,0x12000002)==EditorPolicy.Mode.READ_ONLY;
@@ -482,5 +556,6 @@ public class Checks {
         System.out.println("Live, suggestion, romaji shape, number strip, mixed word, clipboard, and local prediction checks passed");
     }
 }
+
 
 

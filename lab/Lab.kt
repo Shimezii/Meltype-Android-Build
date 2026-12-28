@@ -220,61 +220,48 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return strip+base.take(3)
     }
     private fun enrichInternal(input:String, base:List<Candidate>, beforeCursor:String):List<Candidate> {
-        val traced=trace.takeIf { it.first==input }?.second.orEmpty()
-        val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
-        val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
-        val core=result?.takeIf { coreOn() && traced.isNotEmpty() && it!=input }
-        val alternate=if(liveOn() && traced.isNotEmpty())live.reading(traced)?.takeIf { it!=input && input==result } else null
-        val englishMore=if((prefs.getBoolean("englishPredict",true)||prefs.getBoolean("englishTypos",true)) && raw.length>=4 && (Words.normalize(input).any { it in 'a'..'z' } || english || core!=null)){
-            Detector.predict(raw.lowercase(),prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true))
-        }else emptyList()
-        val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
-        val dictOn=prefs.getBoolean("dict",true)
-        val soundExact=if(dictOn)Detector.readingsExact(input) else emptyList()
-        val soundWeak=if(dictOn)Detector.readingsWeak(input) else emptyList()
-        val mixed=if(dictOn)MixedWords.suggest(input,raw,base.take(8).map { it.string }) { Detector.hasReading(it) } else emptyList()
-        val personal=if(adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,prefs.getBoolean("typo",true)) else emptyList()
-        val dictWords=if(base.isEmpty())emptyList() else Words.suggest(input,raw,prefs.getString("codes","").orEmpty(),
-            dictOn,prefs.getBoolean("typo",true),english)
-        val nonRomaji=RomajiShape.isNonRomaji(raw)
-        val strongLab=if(base.isEmpty()) emptyList() else (
-            personal.take(3) +
-            RomajiShape.assemble(
-                input,raw,listOfNotNull(core,alternate),dictWords,soundExact,mixed,emptyList(),
-                if(nonRomaji) literal else emptyList(),emptyList(),false,12)
-        ).filter { it!=input }.distinct()
-        val weakLab=if(base.isEmpty()) emptyList() else RomajiShape.assemble(
-            input,raw,emptyList(),emptyList(),emptyList(),emptyList(),soundWeak,
-            if(nonRomaji) emptyList() else literal,englishMore.take(3),
-            prefs.getBoolean("rawRomajiLiteral",true) && strongLab.isEmpty(),8
-        ).filter { it!=input && it !in strongLab }.distinct()
-        return reorder(input,mergeCandidates(input,raw,base,strongLab,weakLab,beforeCursor))
+        if(base.isEmpty())return base
+        return buildCandidates(input,base,trace.takeIf { it.first==input }?.second.orEmpty(),true,beforeCursor)
     }
 
     /** Current composition only: no surrounding context, shortcuts, learning, metrics or worker requests. */
     fun enrichStateless(input:String,base:List<Candidate>):List<Candidate>{
         if(!statelessAllowed || !prefs.getBoolean("enabled",true) || input.isBlank() || input.length>48 || base.isEmpty())return base
-        val traced=readOnlyKeys.forInput(input)
+        return buildCandidates(input,base,readOnlyKeys.forInput(input),false,"")
+    }
+
+    private fun buildCandidates(input:String,base:List<Candidate>,traced:String,full:Boolean,beforeCursor:String):List<Candidate>{
         val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
+        val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
+        val core=if(full)result?.takeIf { coreOn() && traced.isNotEmpty() && it!=input } else null
+        val alternate=if(full && liveOn() && traced.isNotEmpty())live.reading(traced)?.takeIf { it!=input && input==result } else null
+        val predict=prefs.getBoolean("englishPredict",true)
+        val englishTypos=prefs.getBoolean("englishTypos",true)
+        val predicted=if(raw.length>=4 && (predict||englishTypos) &&
+            (!full || Words.normalize(input).any { it in 'a'..'z' } || known || core!=null)){
+            Detector.predict(if(full)raw.lowercase() else raw,predict,englishTypos)
+        }else emptyList()
         val literal=if(literalOn())Words.literalCandidates(input,raw,traced.isNotEmpty()) else emptyList()
         val dictOn=prefs.getBoolean("dict",true)
+        val typo=prefs.getBoolean("typo",true)
         val soundExact=if(dictOn)Detector.readingsExact(input) else emptyList()
         val soundWeak=if(dictOn)Detector.readingsWeak(input) else emptyList()
         val mixed=if(dictOn)MixedWords.suggest(input,raw,base.take(8).map { it.string }) { Detector.hasReading(it) } else emptyList()
-        val known=prefs.getBoolean("mel",true) && Detector.contains(raw)
-        val predicted=if(raw.length>=4) Detector.predict(raw,
-            prefs.getBoolean("englishPredict",true),prefs.getBoolean("englishTypos",true)) else emptyList()
-        val dictWords=Words.suggest(input,raw,"",dictOn,raw.isNotEmpty() && prefs.getBoolean("typo",true),known)
+        val personal=if(full && adaptiveOn() && canLearn) LocalPrediction.suggest(input,raw,previousWord,typo) else emptyList()
+        val dictWords=Words.suggest(input,raw,if(full)prefs.getString("codes","").orEmpty() else "",
+            dictOn,typo && (full || raw.isNotEmpty()),known)
         val nonRomaji=RomajiShape.isNonRomaji(raw)
-        val strongLab=RomajiShape.assemble(
-            input,raw,emptyList(),dictWords,soundExact,mixed,emptyList(),
-            if(nonRomaji) literal else emptyList(),emptyList(),false,10)
+        val assembled=RomajiShape.assemble(
+            input,raw,listOfNotNull(core,alternate),dictWords,soundExact,mixed,emptyList(),
+            if(nonRomaji) literal else emptyList(),emptyList(),false,if(full)12 else 10)
+        val strongLab=if(full && personal.isNotEmpty())(personal.take(3)+assembled).filter { it!=input }.distinct() else assembled
         val weakLab=RomajiShape.assemble(
             input,raw,emptyList(),emptyList(),emptyList(),emptyList(),soundWeak,
             if(nonRomaji) emptyList() else literal,predicted.take(3),
             prefs.getBoolean("rawRomajiLiteral",true) && strongLab.isEmpty(),8
         ).filter { it !in strongLab }
-        return mergeCandidates(input,raw,base,strongLab,weakLab)
+        val merged=mergeCandidates(input,raw,base,strongLab,weakLab,beforeCursor)
+        return if(full)reorder(input,merged) else merged
     }
 
     private fun mergeCandidates(
@@ -292,9 +279,11 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val (legacy, normal) = base.partition { c ->
             val yomi = c.yomi.orEmpty()
             val learned = com.kazumaproject.markdownhelperkeyboard.converter.candidate.CandidateDictionaryOrigin.LEARNED_DICTIONARY in c.dictionaryOrigins
-            learned && yomi.isNotEmpty() && Words.normalize(yomi).startsWith(prefix) &&
-                Words.normalize(yomi) != prefix &&
-                AdaptiveLexicon.learningUnit(yomi,c.string)[1] != c.string
+            if(!learned || yomi.isEmpty())false else {
+                val normalized=Words.normalize(yomi)
+                normalized.startsWith(prefix) && normalized!=prefix &&
+                    AdaptiveLexicon.learningUnit(yomi,c.string)[1] != c.string
+            }
         }
         val merged=CandidateGuard.mergeOrder(input,raw,normal.map { it.string },strongLab,weakLab)
             .plus(legacy.map { it.string }).distinct()
@@ -339,4 +328,5 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return value("x") to value("y")
     }
 }
+
 

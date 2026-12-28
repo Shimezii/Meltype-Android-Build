@@ -6,15 +6,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.RejectedExecutionException
 import java.io.File
-import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** One isolated child per IME. Only the most recent composition may publish. */
 class CoreWorker(context: Context) {
     private val binary=File(context.applicationInfo.nativeLibraryDir,"liblabcore.so")
-    private val serial=Executors.newSingleThreadExecutor()
+    private val serial=LatestWorkQueue()
     private val main=Handler(Looper.getMainLooper())
     private val generation=AtomicLong()
     // Accessed only on the serial worker. Failed native processes may recover on later input.
@@ -23,14 +22,14 @@ class CoreWorker(context: Context) {
     private var read:java.io.BufferedReader?=null
     private var write:java.io.BufferedWriter?=null
 
-    fun shutdown(){
+    @Synchronized fun shutdown(){
         stop()
         serial.shutdown()
     }
-    fun invalidate(){ generation.incrementAndGet() }
-    fun stop(){
+    @Synchronized fun invalidate(){ generation.incrementAndGet(); serial.discard() }
+    @Synchronized fun stop(){
         invalidate()
-        enqueue { close() }
+        serial.barrier { close() }
     }
     private fun close(){
         runCatching { process?.destroyForcibly() }
@@ -40,15 +39,12 @@ class CoreWorker(context: Context) {
         read=null
         write=null
     }
-    private fun enqueue(task:()->Unit) {
-        if(!serial.isShutdown) try { serial.execute { task() } } catch(_:RejectedExecutionException) { }
-    }
-    fun request(raw:String, reply:(String)->Unit){
+    @Synchronized fun request(raw:String, reply:(String)->Unit){
         invalidate()
         if(serial.isShutdown || raw.length !in 3..48 || raw.any { it !in 'a'..'z' })return
         val id=generation.get()
-        enqueue {
-            if(generation.get()!=id || !backoff.ready(SystemClock.elapsedRealtime()))return@enqueue
+        serial.submitLatest {
+            if(generation.get()!=id || !backoff.ready(SystemClock.elapsedRealtime()))return@submitLatest
             try {
                 val cold=process==null
                 val p=process ?: ProcessBuilder(binary.absolutePath)
@@ -61,7 +57,7 @@ class CoreWorker(context: Context) {
                         write=p.outputStream.bufferedWriter(Charsets.UTF_8)
                         check(read!!.readLine()=="ready")
                     }
-                    if(generation.get()!=id)return@enqueue
+                    if(generation.get()!=id)return@submitLatest
                     write!!.apply { write(raw); newLine(); flush() }
                     val answer=checkNotNull(read!!.readLine())
                     check(answer.length in 1..72 && answer.none { it.isISOControl() })
@@ -75,6 +71,7 @@ class CoreWorker(context: Context) {
         }
     }
     private companion object {
-        val timer=Executors.newSingleThreadScheduledExecutor()
+        val timer=ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy=true }
     }
 }
+
