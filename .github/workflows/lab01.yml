@@ -1,7 +1,7 @@
-name: Sumire Lab compact audit (not for installation)
+name: Sumire Lab compact + runtime + QWERTY audit (not for installation)
 on:
   push:
-    branches: [sumire-lab-audit]
+    branches: [sumire-lab-audit-qwerty]
     paths: ['lab/**', 'core/**', 'device/**', 'sign/**', '.github/workflows/lab01.yml', 'build-request.txt', 'audit/**']
   workflow_dispatch:
 permissions:
@@ -157,4 +157,5 @@ jobs:
       - name: Diagnose emulator
         if: failure() && matrix.abi == 'x86_64'
         run: timeout 8 adb logcat -d -s AndroidRuntime:E || true
+
 

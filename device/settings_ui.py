@@ -168,6 +168,32 @@ tap("すべてのキーを表示（52）", scroll=True)
 find("上位10キーだけ表示", scroll=True)
 back_to_home()
 
+# QWERTY-only screens: migrated ROMAJI values, no family selector/split link.
+tap(("サイズ・位置", "Size and position"), scroll=True)
+find(("キーボードのサイズと位置", "Keyboard size and position"))
+assert_absent(("TenKey", "QWERTY", "スミレ入力 β", "Sumire β", "ローマ字 QWERTY", "Romaji QWERTY", "モールス", "Morse", "分割キーボードの位置とサイズ", "Split keyboard position and size"))
+find(("高さ: 300 dp　幅: 95%", "Height: 300 dp   Width: 95%"), scroll=True)
+back_to_home()
+print("PASS ROMAJI-only size/position screen reads migrated size", flush=True)
+
+# The legacy keyboard list remains reachable through settings search.
+tap(pkg + ":id/setting_home_search_button", attribute="resource-id")
+tap(pkg + ":id/setting_search_input", attribute="resource-id")
+adb("shell", "input", "text", "choose%slayout")
+time.sleep(1.5)
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(0.8)
+tap(("キーボード一覧", "List Keyboards", "キーボードの一覧", "Keyboard list"), scroll=True)
+node=find(pkg + ":id/keyboard_name", attribute="resource-id")
+assert node.get("text") in ("QWERTY（ローマ字）", "QWERTY (Romaji)"), node.attrib
+rows=[n for n in tree().iter() if n.get("resource-id")==pkg+":id/keyboard_name"]
+assert len(rows)==1, [n.attrib for n in rows]
+assert_absent(("並べ替え", "Reorder", "かな（12キー）", "日本語 - 50音", "スミレ入力", "QWERTY（英字）", "モールス"))
+adb("shell", "input", "keyevent", "KEYCODE_BACK")
+time.sleep(0.8)
+back_to_home()
+print("PASS fixed ROMAJI keyboard list, no alternate layouts or reorder", flush=True)
+
 # 9. Measure actual rendered keyboard height when changing upstream height preference (190dp vs 320dp)
 ime_id = pkg + "/com.kazumaproject.markdownhelperkeyboard.ime_service.IMEService"
 def measure_height_dp(target_dp):
@@ -211,3 +237,4 @@ assert h_high > h_low + 150, f"Keyboard height did not change enough: low={h_low
 print(f"PASS real keyboard height change: 190dp={h_low}px -> 320dp={h_high}px (delta={h_high - h_low}px)", flush=True)
 
 print("PASS unified Sumire 0.18.0 settings, migration, toggles, height change, and 52-key statistics", flush=True)
+

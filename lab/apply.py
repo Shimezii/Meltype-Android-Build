@@ -6,6 +6,7 @@ from clipboard_patch import apply as patch_clipboard, apply_builtin as patch_bui
 from clipboard_ime_patch import apply as patch_ime_clipboard
 from patch_utils import replace, after
 from compact_packaging import apply as patch_compact_packaging
+from qwerty_only_patch import apply as patch_qwerty_only
 
 src = Path(__file__).resolve().parent
 root = Path(sys.argv[1])
@@ -111,6 +112,8 @@ for size_frag in [
     replace(size_frag,
             '        binding.tenkeyTooltipButton.visibility = visibility',
             '        binding.tenkeyTooltipButton.visibility = View.GONE')
+
+patch_qwerty_only(main)
 
 # Japanese QWERTY long-press: half-width 1..0 on Q..P, '.' on '。', ',' on '、' without duplicates.
 for obj, hw, fw in [
