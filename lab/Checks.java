@@ -116,6 +116,21 @@ public class Checks {
         assert Words.display("みり","miri").equals("みり");
         assert Units.candidate("24.5-70みり").equals("24.5-70mm");
         assert Units.candidate("2470みり").equals("2470mm");
+        var year=java.util.List.of("55万年","55万ねん","55まんねん");
+        assert Units.moneyCandidate("55まんねん",true).equals("55万円");
+        assert Units.moneyCandidate("５５マンネン",true).equals("55万円");
+        assert Units.moneyCandidate("1.5まんえん",false).equals("1.5万円");
+        assert Units.moneyCandidate("55まんねん",false)==null;
+        assert Units.moneyCandidate("55まんねんまえ",true)==null;
+        assert Units.moneyCandidate("まんねん",true)==null;
+        assert Units.rankMoney("55まんねん","ちなみにα7Vと24-70などの予算55まんねん",true,year).get(0).equals("55万円");
+        assert Units.rankMoney("55まんねん","予算は約",true,year).get(0).equals("55万円");
+        assert Units.rankMoney("55まんねん","地球の歴史55まんねん",true,year).equals(java.util.List.of("55万年","55万円","55万ねん","55まんねん"));
+        assert Units.rankMoney("55まんねん","予算\n",true,year).get(0).equals("55万年");
+        assert Units.rankMoney("55まんねん","予算",false,year).equals(year);
+        assert Units.rankMoney("55まんねん","",true,year).contains("55万年");
+        assert Units.rankMoney("55まんえん","",false,year).get(0).equals("55万円");
+
         EnglishIndex index=new EnglishIndex(java.util.List.of("software","softwares","github","keyboard","weather","whether","hello","world","read"));
         assert index.predict("softw",true,false).contains("software");
         assert index.predict("githib",false,true).contains("GitHub");
@@ -446,4 +461,5 @@ public class Checks {
         System.out.println("Live, suggestion, romaji shape, number strip, mixed word, clipboard, and local prediction checks passed");
     }
 }
+
 

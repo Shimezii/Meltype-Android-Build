@@ -200,12 +200,15 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private fun increment(edit:SharedPreferences.Editor,key:String){
         edit.putInt(key,prefs.getInt(key,0)+1)
     }
-    fun enrich(input:String, base:List<Candidate>):List<Candidate> {
+    fun moneyContextNeeded(input:String)=allowed && prefs.getBoolean("dict",true) &&
+        prefs.getBoolean("typo",true) && Units.ambiguousMoney(input)
+
+    fun enrich(input:String, base:List<Candidate>, beforeCursor:String=""):List<Candidate> {
         if (!allowed) return enrichStateless(input,base)
         if (input.isBlank() || input.length>48) return base
-        if (!prefs.getBoolean("stats",false)) return enrichInternal(input,base)
+        if (!prefs.getBoolean("stats",false)) return enrichInternal(input,base,beforeCursor)
         val begin=android.os.SystemClock.elapsedRealtimeNanos()
-        return try { enrichInternal(input,base) }
+        return try { enrichInternal(input,base,beforeCursor) }
         finally { LabMetrics.record(android.os.SystemClock.elapsedRealtimeNanos()-begin) }
     }
     fun showNumberStrip(input:String)=statelessAllowed && prefs.getBoolean("enabled",true) &&
@@ -216,7 +219,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         }
         return strip+base.take(3)
     }
-    private fun enrichInternal(input:String, base:List<Candidate>):List<Candidate> {
+    private fun enrichInternal(input:String, base:List<Candidate>, beforeCursor:String):List<Candidate> {
         val traced=trace.takeIf { it.first==input }?.second.orEmpty()
         val raw=traced.ifEmpty { Words.dictionaryRaw(input) }
         val english=prefs.getBoolean("mel",true) && Detector.contains(raw)
@@ -245,7 +248,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             if(nonRomaji) emptyList() else literal,englishMore.take(3),
             prefs.getBoolean("rawRomajiLiteral",true) && strongLab.isEmpty(),8
         ).filter { it!=input && it !in strongLab }.distinct()
-        return reorder(input,mergeCandidates(input,raw,base,strongLab,weakLab))
+        return reorder(input,mergeCandidates(input,raw,base,strongLab,weakLab,beforeCursor))
     }
 
     /** Current composition only: no surrounding context, shortcuts, learning, metrics or worker requests. */
@@ -279,7 +282,8 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         raw:String,
         base:List<Candidate>,
         strongLab:List<String>,
-        weakLab:List<String>
+        weakLab:List<String>,
+        beforeCursor:String=""
     ):List<Candidate>{
         if(base.isEmpty())return base
         // Older upstream learning may contain a particle-bearing phrase. Keep it
@@ -292,8 +296,10 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
                 Words.normalize(yomi) != prefix &&
                 AdaptiveLexicon.learningUnit(yomi,c.string)[1] != c.string
         }
-        val ordered=CandidateGuard.mergeOrder(input,raw,normal.map { it.string },strongLab,weakLab)
+        val merged=CandidateGuard.mergeOrder(input,raw,normal.map { it.string },strongLab,weakLab)
             .plus(legacy.map { it.string }).distinct()
+        val money=if(prefs.getBoolean("dict",true)) Units.moneyCandidate(input,prefs.getBoolean("typo",true)) else null
+        val ordered=if(money!=null) Units.rankMoney(input,beforeCursor,prefs.getBoolean("typo",true),merged) else merged
         val byExact=LinkedHashMap<String,Candidate>(base.size)
         for(c in base){
             val prev=byExact[c.string]
@@ -302,7 +308,8 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             }
         }
         return ordered.map { word ->
-            byExact[word] ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
+            byExact[word]?.takeUnless { word==money && (it.effectiveLength!=input.length || it.commitText!=word) }
+                ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
         }
     }
 
@@ -332,3 +339,4 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return value("x") to value("y")
     }
 }
+
