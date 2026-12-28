@@ -325,6 +325,11 @@ object LabSettingsBinder {
         addSwitch(ctx, conv, prefs, "mel", "Meltype の判定辞書から英字を提案", true)
         addSwitch(ctx, conv, prefs, "dict", "英語読み・単位・短縮候補", true)
         addSwitch(ctx, conv, prefs, "typo", "登録語のタイプミス補正", true)
+        addSwitch(ctx, conv, prefs, "qwertyContextCorrection", "QWERTYの文脈誤入力補正（Nazuna）", true,
+            "Nazuna・タイプミス補正が有効で直前文脈を利用できる場合のみ、1キーの打ち間違い候補を辞書とAIで評価します。")
+        addSwitch(ctx, conv, prefs, "qwertyContextOptIn", "候補非推奨の通常入力欄でも左文脈を参照", false,
+            "一部のチャット入力欄向け。端末内推論だけに直前文を利用し、学習は行いません。プライベート・学習禁止・パスワード・URL・メール欄は対象外。")
+
         addSwitch(ctx, conv, prefs, "englishPredict", "英単語の入力途中から補完", true)
         addSwitch(ctx, conv, prefs, "englishTypos", "英単語辞書で打ち間違い候補を出す", true)
         addSwitch(
@@ -509,4 +514,3 @@ object LabSettingsBinder {
         else -> "未起動"
     }
 }
-

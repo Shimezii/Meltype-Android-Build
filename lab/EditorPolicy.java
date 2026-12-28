@@ -8,6 +8,14 @@ public final class EditorPolicy {
     private static final int CLASS_MASK=0xf, TEXT_CLASS=1, VARIATION_MASK=0xff0;
     private static final int NO_SUGGESTIONS=0x80000, NO_PERSONALIZED_LEARNING=0x1000000;
     private EditorPolicy(){}
+    /** Optional inference-only access for ordinary text marked NO_SUGGESTIONS,
+     * not private/no-personalized-learning, password, URL or email fields. */
+    public static boolean contextOptInEligible(int type,int imeOptions) {
+        if((type&CLASS_MASK)!=TEXT_CLASS || (imeOptions&NO_PERSONALIZED_LEARNING)!=0 ||
+            (type&NO_SUGGESTIONS)==0)return false;
+        int variant=type&VARIATION_MASK;
+        return variant==0 || variant==0x40 || variant==0x50 || variant==0xa0;
+    }
     public static Mode classify(int type,int imeOptions) {
         if((type & CLASS_MASK)!=TEXT_CLASS)return Mode.OFF;
         int variant=type & VARIATION_MASK;

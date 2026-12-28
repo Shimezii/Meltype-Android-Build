@@ -58,6 +58,43 @@ public class Checks {
     }
     public static void main(String[] args) throws Exception{
         latestQueueChecks();
+        // The opt-in accepts ordinary chat editors that merely discourage suggestions,
+        // never private/no-personalized-learning, URI, email, password, or numeric editors.
+        assert EditorPolicy.contextOptInEligible(0xac001,0x40000006);
+        assert !EditorPolicy.contextOptInEligible(0xac001,0x1000000);
+        assert !EditorPolicy.contextOptInEligible(0x80011,0);
+        assert !EditorPolicy.contextOptInEligible(0x80021,0);
+        assert !EditorPolicy.contextOptInEligible(0x80081,0);
+        assert !EditorPolicy.contextOptInEligible(2,0);
+        assert !EditorPolicy.contextOptInEligible(1,0);
+        // Deterministic injected decoder/dictionary, not a simulated neural score.
+        var qwerty=QwertyEdits.select("nannnenn","なんねん",
+            key->key.equals("nannnenn")?"なんねん":key.equals("nannenn")?"なんえん":"raw",
+            reading->false);
+        assert qwerty.size()==1 && qwerty.get(0).reading.equals("なんえん") && qwerty.get(0).cost==1;
+        var swap=QwertyEdits.select("ohyaou","おひゃおう",
+            key->key.equals("ohyaou")?"おひゃおう":key.equals("ohayou")?"おはよう":"raw",
+            reading->reading.equals("おはよう"));
+        assert swap.size()==1 && swap.get(0).reading.equals("おはよう") && swap.get(0).cost==3;
+        assert QwertyEdits.select("ohyaou","おひゃおう",
+            key->key.equals("ohyaou")?"おひゃおう":key.equals("ohayou")?"おはよう":"raw",
+            reading->false).isEmpty();
+        assert QwertyEdits.select("nannnenn","別の入力",key->"なんねん",reading->true).isEmpty();
+        assert QwertyEdits.select("nannnenn","なんねん",key->"なんえん",reading->true).isEmpty();
+        assert QwertyEdits.variants("githun").containsKey("github");
+        assert QwertyEdits.variants("konnnichiha").containsKey("konnichiha");
+        assert QwertyEdits.variants("ohyaou").containsKey("ohayou");
+        assert QwertyEdits.variants("konnchiha").containsKey("konnichiha");
+        assert QwertyEdits.variants("https://example.com").isEmpty();
+        assert !QwertyEdits.eligible("a".repeat(29),"あいう");
+        var count=new java.util.concurrent.atomic.AtomicInteger();
+        var capped=QwertyEdits.select("abcdefghijklmnopqrstuvwxyz","あいう",
+            key->{count.incrementAndGet();return key.equals("abcdefghijklmnopqrstuvwxyz")?"あいう":"unknown";},
+            reading->true);
+        assert capped.isEmpty() && count.get()<=QwertyEdits.MAX_PROBES+1;
+        assert QwertyEdits.viterbiOffset(1)<QwertyEdits.viterbiOffset(4);
+        assert QwertyEdits.channelCost(1)<QwertyEdits.channelCost(4);
+
         assert TextActions.size()==5;
         var actionKeys=new java.util.HashSet<String>();
         for(int i=0;i<TextActions.size();i++){

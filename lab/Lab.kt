@@ -11,6 +11,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private val prefs by lazy { context.getSharedPreferences("lab01", Context.MODE_PRIVATE) }
     @Volatile private var allowed = false
     @Volatile private var statelessAllowed = false
+    @Volatile private var contextOptInEligible = false
     @Volatile private var trace = Pair("", "")
     private val memory=PreferenceMemory(context)
     private val readOnlyKeys=RawKeys()
@@ -90,6 +91,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         result=null
         allowed = false
         statelessAllowed = false
+        contextOptInEligible = false
         trace = "" to ""
         readOnlyKeys.clear()
         last = 0
@@ -103,6 +105,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         if(!statelessAllowed)return
         if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true) || prefs.getBoolean("dict",true)) Detector.start(context)
         allowed=mode==EditorPolicy.Mode.FULL
+        contextOptInEligible=EditorPolicy.contextOptInEligible(editor.inputType,editor.imeOptions)
         if(adaptiveOn())LocalPrediction.start(context)
     }
 
@@ -200,6 +203,16 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private fun increment(edit:SharedPreferences.Editor,key:String){
         edit.putInt(key,prefs.getInt(key,0)+1)
     }
+    fun contextAccess()=fullAccess() || (contextOptInEligible && prefs.getBoolean("enabled",true) &&
+        prefs.getBoolean("qwertyContextOptIn",false))
+    /** Exact composition trace; optional inference-only mode never enables learning. */
+    fun contextCorrectionRaw(input:String):String {
+        if(!contextAccess() || !prefs.getBoolean("typo",true) ||
+            !prefs.getBoolean("qwertyContextCorrection",true))return ""
+        val raw=if(fullAccess())trace.takeIf { it.first==input }?.second.orEmpty()
+            else readOnlyKeys.forInput(input)
+        return raw.takeIf { QwertyEdits.eligible(it,input) }.orEmpty()
+    }
     fun moneyContextNeeded(input:String)=allowed && prefs.getBoolean("dict",true) &&
         prefs.getBoolean("typo",true) && Units.ambiguousMoney(input)
 
@@ -296,12 +309,19 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
                 byExact[c.string]=c
             }
         }
-        val candidates=ordered.map { word ->
+        val contextTop=base.firstOrNull()?.takeIf {
+            (it.correctionMask and com.kazumaproject.markdownhelperkeyboard.converter.candidate.ConversionCorrection.QWERTY_ROMAJI)!=0
+        }?.string
+        val displayOrder=if(contextAccess() && money==null && contextTop!=null && contextTop in ordered)
+            listOf(contextTop)+ordered.filter { it!=contextTop } else ordered
+        val candidates=displayOrder.map { word ->
             byExact[word]?.takeUnless { word==money && (it.effectiveLength!=input.length || it.commitText!=word) }
                 ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
         }
         if(!full)return candidates
         // Preserve the explicit price/normal ordering even if old learned words rank higher.
+        if(money==null && contextTop!=null && candidates.firstOrNull()?.string==contextTop)
+            return listOf(candidates.first())+reorder(input,candidates.drop(1))
         val priceSlot=if(money==null)-1 else candidates.indexOfFirst { it.string==money }
         return if(priceSlot in 0..1)
             candidates.take(priceSlot+1)+reorder(input,candidates.drop(priceSlot+1))
