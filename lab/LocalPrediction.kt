@@ -60,6 +60,7 @@ object LocalPrediction {
     }
     fun suggest(reading:String,raw:String,previous:String,typo:Boolean)=
         model.suggest(reading,raw,previous,typo)
+    fun next(previous:String)=model.next(previous)
     @Synchronized fun learn(context:Context,reading:String,raw:String,word:String,previous:String){
         start(context)
         val app=context.applicationContext

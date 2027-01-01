@@ -147,7 +147,7 @@ object LabSettingsBinder {
             "AiConversionPreferenceFragment" -> bindAi(fragment, ctx, prefScreen, prefs)
             "CandidateConversionPreferenceFragment" -> bindConversionAndLearning(ctx, prefScreen, prefs)
             "DictionaryPreferenceFragment" -> bindDictionary(ctx, prefScreen, prefs)
-            "ClipboardShortcutPreferenceFragment" -> bindClipboard(ctx, prefScreen, prefs)
+            "ClipboardShortcutPreferenceFragment" -> bindClipboard(fragment, ctx, prefScreen, prefs)
             "KeyboardDisplayPreferenceFragment" -> bindLayout(ctx, prefScreen, prefs)
         }
     }
@@ -262,7 +262,7 @@ object LabSettingsBinder {
         cat.addPreference(Preference(ctx).apply {
             key = "lab_ui_local_text_actions"
             title = "AI文章操作（汎用LLM）"
-            summary = "プロンプト改善・誤字修正・整理・質問の明確化・書き換え"
+            summary = "校正・文体変換・英訳・文章補完・プロンプト改善など11種"
             isPersistent = false
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
@@ -358,15 +358,28 @@ object LabSettingsBinder {
         }
         conv.addPreference(statusPref)
 
+        val upstream=PreferenceManager.getDefaultSharedPreferences(ctx)
+        if(screen.findPreference<Preference>("zero_query_suggestion_preference")==null)
+            addSwitch(ctx, conv, upstream, "zero_query_suggestion_preference", "確定後に次の入力候補を表示", false)
+        if(screen.findPreference<Preference>("reconversion_preference")==null)
+            addSwitch(ctx, conv, upstream, "reconversion_preference", "確定済み文字の再変換", false)
+        if(screen.findPreference<Preference>("undo_enable_preference")==null)
+            addSwitch(ctx, conv, upstream, "undo_enable_preference", "入力操作の取り消し", true)
         val learn = addCategory(ctx, screen, "Lab 個人学習", -9, false)
         addSwitch(
             ctx, learn, prefs, "personalRank", "選んだ候補を学習して順位を改善", true,
             "端末内にハッシュと選択回数を保存。パスワード欄・学習無効時は除外します。"
         )
+        addSwitch(ctx, learn, prefs, "appRank", "アプリ別に変換候補の順位を学習", true,
+            "通常入力欄で同じ候補を繰り返し選んだ場合だけ補正します。アプリ名・文章は保存せず、端末内のハッシュ回数を使います。")
         addSwitch(
             ctx, learn, prefs, "adaptive", "端末内の学習から候補を生成", true,
             "明示的に選んだ読みと候補を最大256組、端末内に暗号化保存します。単純な助詞付きの語は語幹を学習します。"
         )
+        addSwitch(ctx, learn, prefs, "personalCorrection", "繰り返し選んだQWERTY校正候補を学習", true,
+            "2回目以降の確定成功で、その読みの誤入力コストを少し下げます。辞書候補とNazunaによる評価は維持します。")
+        addSwitch(ctx, learn, prefs, "learnedNextWord", "よく続けて入力する単語を予測", true,
+            "上流の確定後予測が有効な場合に、2回以上学習した組み合わせを最大3件提示します。")
         addSwitch(
             ctx, learn, prefs, "learn", "タップ位置を学習して境界を補正", false,
             "同じキーを12回以上タップすると補正を開始します。"
@@ -418,7 +431,7 @@ object LabSettingsBinder {
                     orientation = LinearLayout.VERTICAL
                     setPadding(pad, pad / 2, pad, 0)
                     addView(TextView(ctx).apply {
-                        text = "1行に「よみ=候補」を1組、最大${Words.MAX_SHORTCUTS}組。パスワードは登録しないでください。"
+                        text = "1行に「よみ=候補」を1組、最大${Words.MAX_SHORTCUTS}組。{{date}}・{{time}}・{{datetime}} は候補表示時の日付・時刻に展開します。パスワードは登録しないでください。設定バックアップにはこの内容も含まれます。"
                         textSize = 13f
                     })
                     addView(edit)
@@ -444,7 +457,7 @@ object LabSettingsBinder {
         cat.addPreference(item)
     }
 
-    private fun bindClipboard(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
+    private fun bindClipboard(fragment: PreferenceFragmentCompat, ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
         val cat = addCategory(ctx, screen, "Lab クリップボード整理", -10, true)
         val upstream = PreferenceManager.getDefaultSharedPreferences(ctx)
         addSwitch(
@@ -455,6 +468,19 @@ object LabSettingsBinder {
             ctx, cat, prefs, "clipAutoOrganize", "クリップボードを自動整理", true,
             "新規コピーを端末内で4グループへ自動分類し、重複コピーは先頭へ移動します。"
         )
+        cat.addPreference(Preference(ctx).apply {
+            key="lab_ui_clip_search"
+            title="クリップボード全文検索"
+            summary="保存済みのテキストの本文を検索し、選択してコピー"
+            isPersistent=false
+            isIconSpaceReserved=false
+            setOnPreferenceClickListener {
+                val manager=fragment.parentFragmentManager
+                if(!manager.isStateSaved && manager.findFragmentByTag("lab_clip_search")==null)
+                    ClipboardSearchDialog().show(manager,"lab_clip_search")
+                true
+            }
+        })
         val groups = ClipboardGroups(ctx)
         fun namesSummary(): String = (0 until ClipboardGroups.COUNT).joinToString(" / ") { groups.name(it) }
         cat.addPreference(Preference(ctx).apply {

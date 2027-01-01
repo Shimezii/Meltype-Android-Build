@@ -36,7 +36,7 @@ for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','LatestWorkQueue.java','QwertyEdits.java','TextActions.java','LocalTextDialog.kt','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','LatestWorkQueue.java','QwertyEdits.java','TextActions.java','LocalTextDialog.kt','ClipboardSearch.java','ClipboardSearchDialog.kt','LabBackup.kt','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -46,15 +46,28 @@ replace(grad,'applicationId "com.kazumaproject.markdownhelperkeyboard"',
         'applicationId "com.kazumaproject.markdownhelperkeyboard.shimezii.lab"')
 replace(grad,"include 'arm64-v8a', 'x86_64'",f"include '{abi}'")
 replace(grad,'versionCode 990','versionCode = 1000 + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger() * 3')
-replace(grad,'versionName "1.7.199"','versionName "0.24.0-lab"')
-manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.24.0').replace('@string/title_activity_main','Sumire Lab 0.24.0'))
+replace(grad,'versionName "1.7.199"','versionName "0.25.0-lab"')
+manifest.write_text(manifest.read_text().replace('@string/app_name','Sumire Lab 0.25.0').replace('@string/title_activity_main','Sumire Lab 0.25.0'))
 # Keep LabActivity as a thin compatibility redirect while MainActivity is the single launcher & IME settings Activity.
 replace(manifest,'<activity-alias','''<activity android:name="lab.sumire.LabActivity"
             android:exported="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity-alias''')
 replace(main/'res/xml/method.xml','@string/app_name','@string/lab_name')
-(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.24.0</string></resources>')
+(main/'res/values/lab.xml').write_text('<resources><string name="lab_name">Sumire Lab 0.25.0</string></resources>')
+
+# Extend the explicit upstream JSON settings backup without changing its version or old import semantics.
+pref_backup=package/'setting_activity/backup/PrefBackup.kt'
+after(pref_backup,'    val shortcutIds: List<String>? = null,','    val labEntries: List<PrefEntry>? = null,')
+app_pref=package/'setting_activity/AppPreference.kt'
+replace(app_pref,'                shortcutIds = shortcutIds\n','                shortcutIds = shortcutIds,\n                labEntries = if (::appContext.isInitialized) lab.sumire.LabBackup.export(appContext) else null\n')
+replace(app_pref,'        preferences.edit { editor ->\n            if (replaceAll) editor.clear()','''
+        val labUpdates = backup.labEntries?.let { lab.sumire.LabBackup.validate(it) }
+        preferences.edit { editor ->
+            if (replaceAll) editor.clear()''')
+replace(app_pref,'        return backup.shortcutIds','''        if (labUpdates != null && ::appContext.isInitialized)
+            lab.sumire.LabBackup.restore(appContext,labUpdates)
+        return backup.shortcutIds''')
 
 # Unified single settings screen (MainActivity): migration on start, home quick tools, Lab preferences in categories, 入力統計 destination, and no "詳細設定" button on home.
 main_act = package/'setting_activity/MainActivity.kt'
@@ -577,10 +590,31 @@ replace(q,'    private fun findButtonUnder(x: Int, y: Int): View? {','''
             val ch = (original as? QWERTYButton)?.glideKeyCharOrNull() ?: return original
             if (ch !in 'a'..'z') return original
             val delta = labOffset?.invoke(ch) ?: return original
-            val next = originalButtonUnder(x-(delta.first*original.width).toInt(),
-                y-(delta.second*original.height).toInt()) as? QWERTYButton ?: return original
-            val letter = next.glideKeyCharOrNull() ?: return original
-            if (letter in 'a'..'z') next else original
+            if(original.width<=0 || original.height<=0)return original
+            // Only examine an edge tap. Compare both keys' learned centers and require a margin.
+            val dx=(x-original.x)/original.width-0.5f
+            val dy=(y-original.y)/original.height-0.5f
+            if(kotlin.math.abs(dx)<0.36f && kotlin.math.abs(dy)<0.36f)return original
+            fun distance(v:View,offset:Pair<Float,Float>):Float {
+                val a=(x-v.x)/v.width-0.5f-offset.first
+                val b=(y-v.y)/v.height-0.5f-offset.second
+                return a*a+b*b
+            }
+            var best=original
+            var cost=distance(original,delta)-0.08f
+            val sx=(original.width*0.14f).toInt().coerceAtLeast(1)
+            val sy=(original.height*0.14f).toInt().coerceAtLeast(1)
+            val seen=mutableSetOf<View>(original)
+            for(px in intArrayOf(-sx,0,sx))for(py in intArrayOf(-sy,0,sy)){
+                val next=originalButtonUnder(x+px,y+py) as? QWERTYButton ?: continue
+                if(!seen.add(next) || next.width<=0 || next.height<=0)continue
+                val letter=next.glideKeyCharOrNull() ?: continue
+                if(letter !in 'a'..'z')continue
+                val offset=labOffset?.invoke(letter) ?: continue
+                val d=distance(next,offset)
+                if(d<cost){best=next;cost=d}
+            }
+            best
         }.getOrDefault(original)
     }
 
@@ -730,8 +764,36 @@ replace(ime,'''private fun convertScreenQwerty(converter: RomajiKanaConverter, t
         }.getOrDefault(kana)
     }''')
 
+# Reuse upstream zero-query freshness, privacy gates and candidate commit handling.
+after(ime,'        val allowLearnedBigram = learnedRepositoryForSuggestion() != null\n        val activeLearningStrength = learningStrength', '''
+        val labNext = if (labSafe() && isLearningWriteEnabled() && currentInputModeForSession == InputMode.ModeJapanese) {
+            labSession.setLearningAllowed(true)
+            labSession.nextWords(key).filterNot { NgWordMatcher.matchesAny(key, it, ngWords) }.map { word ->
+                Candidate(string=word,type=ZERO_QUERY_CANDIDATE_TYPE,length=word.length.toUByte(),score=0)
+            }
+        } else emptyList()
+''')
+replace(ime,'                if (!includeEnglish) return@withContext existing','                if (!includeEnglish) return@withContext labNext + existing')
+replace(ime,'                existing + continuations','                labNext + existing + continuations')
+after(ime,'    private var zeroQueryCandidates: List<Candidate> = emptyList()', '    private var labPersonalZeroQuery = emptyList<Candidate>()')
+after(ime,'    private fun clearZeroQueryShownState(refresh: Boolean = true) {','        labPersonalZeroQuery = emptyList()')
+after(ime,'    private fun clearZeroQueryAllState(refresh: Boolean = true) {','        labPersonalZeroQuery = emptyList()')
+after(ime,'    private fun commitZeroQueryCandidate(candidate: Candidate) {','''
+        if (candidate in labPersonalZeroQuery && (!labSafe() || !isLearningWriteEnabled())) {
+            clearZeroQueryAllState(refresh = true)
+            return
+        }
+''')
+after(ime,'            zeroQueryCandidates = candidates','''
+            labPersonalZeroQuery = if (labSafe() && isLearningWriteEnabled()) labNext else emptyList()
+            if (labNext.isNotEmpty() && labPersonalZeroQuery.isEmpty()) {
+                zeroQueryCandidates = candidates.filterNot { it in labNext }
+                if (zeroQueryCandidates.isEmpty()) { clearZeroQueryShownState(refresh = true); return@launch }
+            }
+''')
+
 # A choice qualifies for learning only while the original click is executing and the editor accepts it.
-replace(ime, "            processCandidate(\n                candidate = candidate,\n                insertString = insertString,\n                currentInputMode = currentInputMode,\n                position = position\n            )\n            setCursorLeftAfterCommitPair(candidate.string)", "            runCatching {\n                if (labSafe() && stringInTail.get().isEmpty() && currentInputMode == InputMode.ModeJapanese) {\n                    labSession.setLearningAllowed(isLearningWriteEnabled())\n                    labSession.prepareSelection(insertString,candidate)\n                }\n            }\n            try {\n                processCandidate(\n                    candidate = candidate,\n                    insertString = insertString,\n                    currentInputMode = currentInputMode,\n                    position = position\n                )\n            } finally { labSession.endSelection() }\n            setCursorLeftAfterCommitPair(candidate.string)")
+replace(ime, "            processCandidate(\n                candidate = candidate,\n                insertString = insertString,\n                currentInputMode = currentInputMode,\n                position = position\n            )\n            setCursorLeftAfterCommitPair(candidate.string)", "            runCatching {\n                if (labSafe() && stringInTail.get().isEmpty() && currentInputMode == InputMode.ModeJapanese) {\n                    labSession.setLearningAllowed(isLearningWriteEnabled())\n                    labSession.prepareSelection(insertString,candidate,position) { count ->\n                        currentInputConnection?.getTextBeforeCursor(count,0)?.toString().orEmpty()\n                    }\n                }\n            }\n            try {\n                processCandidate(\n                    candidate = candidate,\n                    insertString = insertString,\n                    currentInputMode = currentInputMode,\n                    position = position\n                )\n            } finally { labSession.endSelection() }\n            setCursorLeftAfterCommitPair(candidate.string)")
 after(ime,'val committed = connection.commitText(p0, p1)','''        runCatching {
             labSession.setLearningAllowed(labSafe() && isLearningWriteEnabled())
             labSession.committed(p0?.toString(),committed)

@@ -19,37 +19,79 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     private var selection:Pair<String,String>?=null
     private var selectionContext=""
     private var selectionRaw=""
+    private var appScope=""
+    private fun scope()=if(prefs.getBoolean("appRank",true))appScope else ""
+    private data class Choice(val text:String,val position:Int,val correction:Boolean)
+    private var measuredChoice:Choice?=null
+    private data class ConfirmedCorrection(val raw:String,val reading:String,val text:String)
+    private var correctionChoice:ConfirmedCorrection?=null
+    private var lastTap:Char?=null
+    private var lastTapText=""
+    private var lastTapTime=0L
+    private fun clearTap(){lastTap=null;lastTapText="";lastTapTime=0L}
+    private fun count(key:String){
+        val n=prefs.getLong(key,0L)
+        if(n<Long.MAX_VALUE)prefs.edit().putLong(key,n+1).apply()
+    }
     private fun adaptiveOn()=learningOn() && prefs.getBoolean("adaptive",true)
-    private var canLearn=false
+    @Volatile private var canLearn=false
     private fun learningOn()=allowed && prefs.getBoolean("enabled",true) && prefs.getBoolean("personalRank",true)
     fun setLearningAllowed(value:Boolean){
         canLearn=value
-        if(!value){ previousWord=""; selection=null; selectionContext=""; selectionRaw="" }
+        if(!value){ previousWord=""; endSelection(); clearTap() }
     }
     private fun safeWord(word:String)=word.length in 1..48 && word.all { it.isLetter() || it==' ' || it=='ー' }
     private fun learnable(input:String,c:Candidate)=c.sourceId==null && c.presentation==null &&
         c.type.toInt() in 1..9 && (c.effectiveLength==input.length || c.type.toInt()==9) && c.commitText==c.string &&
         safeWord(c.string)
-    fun prepareSelection(input:String,c:Candidate){
+    fun prepareSelection(input:String,c:Candidate,position:Int,beforeCursor:(Int)->String){
+        measuredChoice=null
+        correctionChoice=null
+        if(learningOn() && canLearn && prefs.getBoolean("personalCorrection",true) &&
+            (c.correctionMask and com.kazumaproject.markdownhelperkeyboard.converter.candidate.ConversionCorrection.QWERTY_ROMAJI)!=0 &&
+            c.effectiveLength==input.length && c.commitText==c.string){
+            val raw=trace.takeIf { it.first==input }?.second.orEmpty()
+            val yomi=c.yomi.orEmpty()
+            if(QwertyEdits.eligible(raw,input) && yomi.length in 2..16 && yomi!=input &&
+                yomi.all { it in 'ぁ'..'ゖ' || it=='ー' })correctionChoice=ConfirmedCorrection(raw,yomi,c.string)
+        }
+        if(allowed && canLearn && prefs.getBoolean("stats",false) && position>=0 && c.effectiveLength==input.length && c.sourceId==null && c.presentation==null){
+            measuredChoice=Choice(c.commitText,position,c.correctionMask!=0)
+        }
         selection=null
         selectionContext=""
         selectionRaw=""
         if(!learningOn() || !canLearn || !learnable(input,c) || !safeWord(input))return
         selection=Words.normalize(input) to c.string
-        selectionContext=previousWord
+        selectionContext=previousWord.takeIf { earlier ->
+            if(earlier.isEmpty())false else {
+                val left=runCatching { beforeCursor(earlier.length+input.length) }.getOrDefault("")
+                left.endsWith(earlier+input) || left.endsWith(earlier)
+            }
+        }.orEmpty()
         selectionRaw=trace.takeIf { it.first==input }?.second.orEmpty()
     }
-    fun endSelection(){selection=null;selectionContext="";selectionRaw=""}
+    fun endSelection(){selection=null;selectionContext="";selectionRaw="";measuredChoice=null;correctionChoice=null}
     fun committed(text:String?,success:Boolean){
         val pending=selection
         val preceding=selectionContext
         val raw=selectionRaw
+        val measured=measuredChoice
+        val correction=correctionChoice
         endSelection()
+        clearTap()
         readOnlyKeys.clear()
+        if(success && text!=null && measured!=null && text==measured.text && allowed && canLearn && prefs.getBoolean("stats",false)){
+            count("metric.choices")
+            if(measured.position==0)count("metric.first")
+            if(measured.correction)count("metric.correction")
+        }
         if(!success || text==null){previousWord="";return}
+        if(correction!=null && text==correction.text && learningOn() && canLearn && prefs.getBoolean("personalCorrection",true))
+            memory.learnCorrection(correction.raw,correction.reading)
         if(learningOn() && canLearn && pending!=null && text==pending.second){
             val unit=AdaptiveLexicon.learningUnit(pending.first,pending.second)
-            memory.learn(unit[0],unit[1],preceding)
+            memory.learn(unit[0],unit[1],preceding,scope())
             if(adaptiveOn())LocalPrediction.learn(context,pending.first,raw,pending.second,preceding)
             previousWord=pending.second
         }else previousWord=""
@@ -63,8 +105,8 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             items[it].string!=input && learnable(input,items[it])
         }
         if(indices.size<2)return items
-        val strength=indices.map { memory.score(reading,items[it].string,previousWord) }.toIntArray()
-        val promote=indices.drop(1).any { memory.repeated(reading,items[it].string) }
+        val strength=indices.map { memory.score(reading,items[it].string,previousWord,scope()) }.toIntArray()
+        val promote=indices.drop(1).any { memory.repeated(reading,items[it].string,scope()) }
         val order=Ranker.order(strength,promote)
         val out=items.toMutableList()
         indices.forEachIndexed { i,slot -> out[slot]=items[indices[order[i]]] }
@@ -89,6 +131,8 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         live.clear()
         pendingKana=null
         result=null
+        appScope=""
+        clearTap()
         allowed = false
         statelessAllowed = false
         contextOptInEligible = false
@@ -105,6 +149,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         if(!statelessAllowed)return
         if (prefs.getBoolean("mel",true) || prefs.getBoolean("englishPredict",true) || prefs.getBoolean("englishTypos",true) || prefs.getBoolean("dict",true)) Detector.start(context)
         allowed=mode==EditorPolicy.Mode.FULL
+        if(allowed)appScope=editor.packageName.orEmpty().take(256)
         contextOptInEligible=EditorPolicy.contextOptInEligible(editor.inputType,editor.imeOptions)
         if(adaptiveOn())LocalPrediction.start(context)
     }
@@ -150,6 +195,18 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             val now=android.os.SystemClock.elapsedRealtime()
             if(last!=0L) seconds+=(now-last).coerceIn(0L,3000L)
             last=now
+            if(delete){
+                val prior=lastTap
+                if(prior!=null && before==lastTapText && before!=after && now-lastTapTime in 0L..1500L)
+                    count("metric.back.$prior")
+                clearTap()
+            }else{
+                val letter=tap?.lowercaseChar()
+                if(letter!=null && letter in 'a'..'z' && before!=after){
+                    lastTap=letter;lastTapText=after;lastTapTime=now
+                    count("metric.tap.$letter")
+                }else clearTap()
+            }
             val edit=prefs.edit()
             increment(edit,if(delete)"deletes" else "strokes")
             val letter=tap?.lowercaseChar()
@@ -157,6 +214,7 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             edit.putLong("active",prefs.getLong("active",0L)+seconds).apply()
             seconds=0L
         }
+        if(!prefs.getBoolean("stats",false))clearTap()
         worker.invalidate()
         result=null
         val previous=trace
@@ -213,6 +271,11 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
             else readOnlyKeys.forInput(input)
         return raw.takeIf { QwertyEdits.eligible(it,input) }.orEmpty()
     }
+    fun correctionChannelCost(raw:String,reading:String,cost:Int):Float {
+        val personal=if(learningOn() && canLearn && prefs.getBoolean("personalCorrection",true) &&
+            trace.second==raw)memory.correctionCount(raw,reading) else 0
+        return QwertyEdits.personalChannelCost(cost,personal)
+    }
     fun moneyContextNeeded(input:String)=allowed && prefs.getBoolean("dict",true) &&
         prefs.getBoolean("typo",true) && Units.ambiguousMoney(input)
 
@@ -224,6 +287,9 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return try { enrichInternal(input,base,beforeCursor) }
         finally { LabMetrics.record(android.os.SystemClock.elapsedRealtimeNanos()-begin) }
     }
+    fun nextWords(previous:String):List<String> =
+        if(adaptiveOn() && canLearn && prefs.getBoolean("learnedNextWord",true)) LocalPrediction.next(previous)
+        else emptyList()
     fun showNumberStrip(input:String)=statelessAllowed && prefs.getBoolean("enabled",true) &&
         prefs.getBoolean("numStrip",NumberStrip.DEFAULT_ENABLED) && NumberStrip.shouldShow(input)
     fun numberStripCandidates(input:String, base:List<Candidate>):List<Candidate>{

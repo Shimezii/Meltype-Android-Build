@@ -105,5 +105,9 @@ public final class QwertyEdits {
     /** Conservative initial calibration. Context scoring still has to beat the
      * existing clean-reading guard; these costs never dictate the winner alone. */
     public static int viterbiOffset(int cost){return cost==1?800:cost==3?1400:1800;}
+    /** A repeated explicit correction can moderately reduce only its channel penalty. */
+    public static float personalChannelCost(int cost,int confirmations){
+        return channelCost(cost)-Math.min(4,Math.max(0,confirmations-1))*0.05f;
+    }
     public static float channelCost(int cost){return cost==1?0.55f:cost==3?0.85f:1.15f;}
 }

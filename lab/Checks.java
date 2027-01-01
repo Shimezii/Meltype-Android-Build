@@ -95,7 +95,29 @@ public class Checks {
         assert QwertyEdits.viterbiOffset(1)<QwertyEdits.viterbiOffset(4);
         assert QwertyEdits.channelCost(1)<QwertyEdits.channelCost(4);
 
-        assert TextActions.size()==5;
+        assert QwertyEdits.personalChannelCost(3,1)==QwertyEdits.channelCost(3);
+        assert QwertyEdits.personalChannelCost(3,2)<QwertyEdits.channelCost(3);
+        assert QwertyEdits.personalChannelCost(3,100)==QwertyEdits.personalChannelCost(3,5);
+        assert QwertyEdits.personalChannelCost(1,100)>0;
+        assert Ranker.appEvidence(0)==0 && Ranker.appEvidence(1)==0;
+        assert Ranker.appEvidence(3)>Ranker.appEvidence(2) && Ranker.appEvidence(100)==Ranker.appEvidence(13);
+        assert ClipboardSearch.matches("ＳＳＤ カメラ","予算のカメラとssdについて");
+        assert !ClipboardSearch.matches("ssd レンズ","SSD カメラ");
+        assert !ClipboardSearch.matches("  ","anything");
+        assert Words.literalCandidates("4k","4k",true).contains("4K");
+        assert Words.expandShortcut("日付={{date}},時刻={{time}},{{unknown}}",new java.util.Date(0))
+            .matches("日付=\\d{4}/\\d{2}/\\d{2},時刻=\\d{2}:\\d{2},\\{\\{unknown\\}\\}");
+        var nextModel=new AdaptiveLexicon();
+        nextModel.learn("こうにゅう","kounyuu","購入","カメラ");
+        assert nextModel.next("カメラ").isEmpty();
+        nextModel.learn("こうにゅう","kounyuu","購入","カメラ");
+        assert nextModel.next("カメラ").equals(java.util.List.of("購入"));
+        assert nextModel.next("レンズ").isEmpty();
+        assert AdaptiveLexicon.decode(nextModel.encode()).next("カメラ").equals(java.util.List.of("購入"));
+        nextModel.learn("software","software","software","カメラ");
+        nextModel.learn("software","software","software","カメラ");
+        assert !nextModel.next("カメラ").contains("software");
+        assert TextActions.size()==11;
         var actionKeys=new java.util.HashSet<String>();
         for(int i=0;i<TextActions.size();i++){
             assert actionKeys.add(TextActions.key(i));

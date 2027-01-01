@@ -123,7 +123,7 @@ def apply(package):
                     output.add(com.kazumaproject.markdownhelperkeyboard.joint_ime.RerankCandidateInput(
                         candidate = correction, surface = c.string, reading = edit.reading,
                         viterbiCost = c.score + lab.sumire.QwertyEdits.viterbiOffset(edit.cost),
-                        typoChannelCost = lab.sumire.QwertyEdits.channelCost(edit.cost),
+                        typoChannelCost = labSession.correctionChannelCost(raw,edit.reading,edit.cost),
                         predictedExtraChars = 0, isUserOrLearnedExact = false, isStandaloneUnigram = false,
                         sourceBucket = com.kazumaproject.markdownhelperkeyboard.joint_ime.CandidatePoolBucket.LAYER_B_QWERTY,
                     ))

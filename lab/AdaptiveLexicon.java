@@ -82,6 +82,19 @@ public final class AdaptiveLexicon {
         return result.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed())
             .limit(3).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toList());
     }
+    /** Next-word suggestions require repeated observed adjacency, never fabricated text. */
+    public synchronized List<String> next(String previous){
+        if(!valid(previous))return Collections.emptyList();
+        Map<String,Integer> scores=new LinkedHashMap<>();
+        for(int i=entries.size()-1;i>=0;i--){
+            Entry e=entries.get(i);
+            if(!previous.equals(e.context)||e.contextCount<2||e.word.equals(previous)||
+                e.word.length()>24||!e.word.matches("[\\p{IsHan}ぁ-ゖァ-ヺー]+"))continue;
+            scores.merge(e.word,e.contextCount,Math::max);
+        }
+        return scores.entrySet().stream().sorted(Map.Entry.<String,Integer>comparingByValue().reversed())
+            .limit(3).map(Map.Entry::getKey).collect(java.util.stream.Collectors.toList());
+    }
     public synchronized byte[] encode() throws IOException{
         ByteArrayOutputStream b=new ByteArrayOutputStream();
         try(DataOutputStream o=new DataOutputStream(b)){

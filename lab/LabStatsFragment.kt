@@ -39,7 +39,7 @@ class LabStatsFragment : Fragment() {
             setPadding(dp(18), dp(12), dp(18), dp(32))
         }
         column.addView(Switch(ctx).apply {
-            text = "打鍵数とキー別の回数を記録"
+            text = "打鍵・候補選択とキー別の回数を記録"
             textSize = 16f
             minHeight = dp(50)
             setTextColor(ink)
@@ -106,6 +106,45 @@ class LabStatsFragment : Fragment() {
                 text = "端末学習：" + LocalPrediction.status + "\n" + LabMetrics.summary()
                 setTextColor(ink)
             })
+            val choices=prefs.getLong("metric.choices",0L)
+            val first=prefs.getLong("metric.first",0L)
+            val corrected=prefs.getLong("metric.correction",0L)
+            fun ratio(n:Long,d:Long)=if(d<=0L)"—" else String.format(Locale.JAPAN,"%.1f%%",100.0*n/d)
+            panel.addView(TextView(ctx).apply {
+                text = "候補選択の分析（明示選択・確定成功時）\n" +
+                    "選択数：$choices　第1候補の選択：$first（"+ratio(first,choices)+"）\n"+
+                    "校正候補を選んだ回数：$corrected（補正精度ではありません）"
+                textSize=15f
+                setTextColor(ink)
+                setPadding(0,dp(14),0,dp(6))
+            })
+            panel.addView(TextView(ctx).apply {
+                text="キー直後の削除割合（1.5秒以内の同一入力・10打鍵以上）\n打ち間違いの目安であり、実際の誤入力率ではありません。"
+                textSize=13f
+                setTextColor(muted)
+            })
+            for (row in listOf("qwertyuiop","asdfghjkl","zxcvbnm")) {
+                val line=LinearLayout(ctx)
+                for(c in row){
+                    val total=prefs.getLong("metric.tap.$c",0L)
+                    val back=prefs.getLong("metric.back.$c",0L)
+                    val rate=if(total>=10) (100.0*back/total).coerceIn(0.0,100.0) else -1.0
+                    line.addView(TextView(ctx).apply {
+                        text="$c\n"+if(rate<0)"—" else String.format(Locale.JAPAN,"%.0f%%",rate)
+                        gravity=17
+                        textSize=11f
+                        setTextColor(ink)
+                        setBackgroundColor(if(rate<0) Color.TRANSPARENT else Color.argb(25+(rate*1.3).toInt(),220,80,65))
+                        contentDescription="$c：$back / $total"
+                    },LinearLayout.LayoutParams(0,dp(46),1f))
+                }
+                panel.addView(line)
+            }
+            panel.addView(TextView(ctx).apply {
+                text="キー使用回数"
+                setTextColor(ink)
+                setPadding(0,dp(10),0,dp(4))
+            })
             val peak = ('a'..'z').maxOf { prefs.getInt("heat$it", 0) }.coerceAtLeast(1)
             for (row in listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")) {
                 val line = LinearLayout(ctx)
@@ -141,7 +180,7 @@ class LabStatsFragment : Fragment() {
                     .setPositiveButton("消去") { _, _ ->
                         val edit = prefs.edit()
                         prefs.all.keys.filter {
-                            it.startsWith("press.v1.") || it.startsWith("heat") ||
+                            it.startsWith("press.v1.") || it.startsWith("heat") || it.startsWith("metric.") ||
                                 it.matches(Regex("k[0-9][a-z][xy]?")) || it in listOf("active", "strokes", "deletes")
                         }.forEach { edit.remove(it) }
                         edit.apply()

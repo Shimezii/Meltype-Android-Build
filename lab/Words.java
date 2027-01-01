@@ -48,7 +48,7 @@ public final class Words {
     // Only replace a whole composition for known, unambiguous technical spellings.
     private static final Map<String,String> exact = new HashMap<>();
     static {
-        for (String spelling : ("AI API UI UX URL SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google Outlook Gmail Microsoft Netflix YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
+        for (String spelling : ("4K 8K 2K AI API UI UX URL SSD HDD CPU GPU RAM ROM USB HDMI NVMe PCIe SATA DDR VRAM JPEG RAW JPG PNG GIF PDF HDR SDR OLED LCD RGB RGBW WiFi DNS VPN LAN WAN TCP HTTP HTTPS URL HTML CSS JSON XML APK SDK ADB NFC GPS SIM eSIM LTE RTX GTX FPS ISO AF MF DSLR EVF CMOS CFexpress QWERTY GitHub Android ChatGPT Photoshop Lightroom Gboard Meltype NVIDIA Bluetooth Google Outlook Gmail Microsoft Netflix YouTube Windows iPhone iPad USB-C UHS-II ProRes LightroomClassic Snapdragon DisplayPort OpenGL Vulkan Linux Termux Kotlin Gradle Wi-Fi").split(" "))
             exact.put(spelling.toLowerCase(Locale.ROOT),spelling);
         // Words such as "sata", "ram", "iso" and "rom" also start ordinary Japanese readings.
     }
@@ -160,7 +160,7 @@ public final class Words {
         if(raw!=null && RomajiShape.isMixedAlnumSymbol(raw)){
             if(!exactTrace && !raw.equalsIgnoreCase(normalize(input)))return Collections.emptyList();
             LinkedHashSet<String> out=new LinkedHashSet<>();
-            out.add(raw);
+            out.add(canonical(raw));out.add(raw);
             String lower=raw.toLowerCase(Locale.ROOT);
             if(!lower.equals(raw))out.add(lower);
             out.remove(input);
@@ -209,10 +209,18 @@ public final class Words {
     private static boolean enough(Set<String> found,String input){
         return found.size()-(found.contains(input)?1:0)-(found.contains("")?1:0)>=4;
     }
+    /** Opt-in via explicit user template syntax; no editor or clipboard reads. */
+    static String expandShortcut(String value,Date now){
+        if(!value.contains("{{"))return value;
+        return value.replace("{{date}}",new java.text.SimpleDateFormat("yyyy/MM/dd",Locale.JAPAN).format(now))
+            .replace("{{time}}",new java.text.SimpleDateFormat("HH:mm",Locale.JAPAN).format(now))
+            .replace("{{datetime}}",new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm",Locale.JAPAN).format(now));
+    }
     private static void appendValues(Set<String> found,List<String> values,String input){
         for(String value:values){
             if(enough(found,input))break;
-            found.add(value);
+            String expanded=expandShortcut(value,new Date());
+            if(expanded.length()<=240)found.add(expanded);
         }
     }
     private static void appendMatches(Set<String> found,Map<String,String> source,String prefix,String input,boolean edits){
