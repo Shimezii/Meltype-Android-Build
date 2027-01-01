@@ -58,6 +58,24 @@ public class Checks {
     }
     public static void main(String[] args) throws Exception{
         latestQueueChecks();
+        var macBase=java.util.List.of("マック","まっく","待っく");
+        assert Words.suggest("まっく","makku","",true,true,false).contains("Mac");
+        assert "Mac".equals(Words.exactTechnicalTerm("まっく","makku"));
+        assert "MacBook".equals(Words.exactTechnicalTerm("まっくぶっく",""));
+        assert Words.exactTechnicalTerm("まっ","mat")==null;
+        assert Words.rankTechnicalTerm("まっく","makku","最近Androidでまっく",macBase).get(0).equals("Mac");
+        assert Words.rankTechnicalTerm("まっく","makku","最近Androidでまっく",macBase).containsAll(macBase);
+        assert Words.rankTechnicalTerm("まっく","makku","",macBase).get(1).equals("Mac");
+        assert Words.rankTechnicalTerm("まっく","makku","Androidでハンバーガーを検索してまっく",macBase).get(0).equals("マック");
+        assert TextMeasure.characters("A😀あ\r\n　")==6;
+        assert TextMeasure.nonWhitespace("A😀あ\r\n　")==3;
+        assert TextMeasure.lines("A😀あ\r\n　")==2;
+        assert TextMeasure.lines("")==0;
+        assert TextMeasure.safeProofread("55万円の物を買た https://example.com","55万円の物を買った https://example.com");
+        assert !TextMeasure.safeProofread("55万円","56万円");
+        assert !TextMeasure.safeProofread("https://example.com","https://example.org");
+        assert !TextMeasure.safeProofread("文章"," ");
+
         // The opt-in accepts ordinary chat editors that merely discourage suggestions,
         // never private/no-personalized-learning, URI, email, password, or numeric editors.
         assert EditorPolicy.contextOptInEligible(0xac001,0x40000006);

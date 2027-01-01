@@ -8,6 +8,8 @@ import android.content.DialogInterface
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import android.widget.EditText
@@ -52,7 +54,7 @@ class LocalTextDialog : DialogFragment() {
         fun add(view: android.view.View) = box.addView(view, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         add(TextView(ctx).apply {
-            text = "設定で選択・有効化した汎用AIモデルを使用します（端末内処理）。Nazuna・Zenzとは別のモデルが必要です。"
+            text = "文字数はモデル不要で即時計測します。AI操作は設定で有効化した汎用モデルを使用します（端末内処理）。"
         })
         val mode = Spinner(ctx).apply {
             contentDescription = "文章操作の種類"
@@ -72,6 +74,15 @@ class LocalTextDialog : DialogFragment() {
             isSaveEnabled = false
         }
         add(source)
+        val sourceCount = TextView(ctx).apply { text = TextMeasure.summary("") }
+        add(sourceCount)
+        source.addTextChangedListener(object:TextWatcher {
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) {
+                sourceCount.text=TextMeasure.summary(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s:Editable?) {}
+        })
         val status = TextView(ctx).apply { text = "実行するまで文章はAIに渡されません。" }
         add(status)
         val result = TextView(ctx).apply {
@@ -80,6 +91,8 @@ class LocalTextDialog : DialogFragment() {
             minLines = 2
         }
         add(result)
+        val resultCount = TextView(ctx).apply { text = TextMeasure.summary("") }
+        add(resultCount)
         val copy = Button(ctx).apply {
             text = "結果をコピー"
             isEnabled = false
@@ -96,7 +109,7 @@ class LocalTextDialog : DialogFragment() {
         add(copy)
         val scroll = ScrollView(ctx).apply { addView(box); isSaveEnabled = false }
         val dialog = AlertDialog.Builder(ctx)
-            .setTitle("AI文章操作")
+            .setTitle("文章ツール")
             .setView(scroll)
             .setNegativeButton("閉じる", null)
             .setPositiveButton("実行", null)
@@ -112,6 +125,7 @@ class LocalTextDialog : DialogFragment() {
                 }
                 val index = mode.selectedItemPosition.coerceIn(0, TextActions.size()-1)
                 result.text = ""
+                resultCount.text = TextMeasure.summary("")
                 copy.isEnabled = false
                 mode.isEnabled = false
                 source.isEnabled = false
@@ -123,7 +137,16 @@ class LocalTextDialog : DialogFragment() {
                             .gemmaTranslationManager()
                         val output = manager.runCustomPrompt(input, TextActions.title(index), TextActions.instruction(index))
                         coroutineContext.ensureActive()
-                        result.text = output.trim()
+                        val reviewed = output.trim()
+                        if(index==1 && !TextMeasure.safeProofread(input,reviewed)){
+                            result.text=reviewed
+                            resultCount.text=TextMeasure.summary(reviewed)
+                            copy.isEnabled=false
+                            status.text="数値・URLの変更または空の結果を検出しました。原文と照合してください。"
+                            return@launch
+                        }
+                        result.text = reviewed
+                        resultCount.text=TextMeasure.summary(reviewed)
                         copy.isEnabled = result.text.isNotBlank()
                         status.text = if (copy.isEnabled) "結果を確認してコピーしてください。" else "AIから結果が返りませんでした。"
                     } catch (_: TimeoutCancellationException) {

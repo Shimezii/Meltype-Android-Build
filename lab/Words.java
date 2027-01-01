@@ -69,6 +69,41 @@ public final class Words {
         acronymReadings.put("えいぴーあい","API");
     }
 
+    /** Exact curated spelling only (no phonetic-prefix or edit-distance matches). */
+    public static String exactTechnicalTerm(String input,String raw){
+        if(input==null||input.isEmpty()||input.length()>48)return null;
+        String reading=normalize(input);
+        String fromReading=readings.get(reading);
+        if(fromReading!=null && fromReading.matches("[A-Za-z][A-Za-z0-9 .+_:/-]{0,47}"))return fromReading;
+        String key=normalize(raw==null?"":raw);
+        if(key.isEmpty())key=reading;
+        if(!key.matches("[a-z][a-z0-9.+_:/-]{1,47}"))return null;
+        String value=exact.get(key);
+        if(value==null)value=latin.get(key);
+        return value!=null && value.matches("[A-Za-z][A-Za-z0-9 .+_:/-]{0,47}") ? value:null;
+    }
+    public static boolean technicalContextNeeded(String input){
+        return input!=null && normalize(input).equals("まっく");
+    }
+    /** Ambiguous Mac reading: prefer the computer only with an explicit nearby platform cue. */
+    public static boolean preferMac(String input,String beforeCursor){
+        if(!technicalContextNeeded(input)||beforeCursor==null||beforeCursor.isEmpty())return false;
+        String left=beforeCursor.endsWith(input)?beforeCursor.substring(0,beforeCursor.length()-input.length()):beforeCursor;
+        left=normalize(left.substring(Math.max(0,left.length()-32)));
+        if(left.matches("(?s).*(まくどなるど|ばーがー|ぽてと|食べ|飲食|昼食|夕食|朝食).*"))return false;
+        return left.matches("(?s).*(?<![a-z0-9])(android|windows|macos|ios|linux|pc|chromeos)(?![a-z0-9]).*") ||
+            left.matches("(?s).*(ぱそこん|すまほ|きーぼーど|あぷり|おーえす|端末|開発環境).*");
+    }
+    /** Preserve all original alternatives and reserve an early, explicitly selectable exact term. */
+    public static List<String> rankTechnicalTerm(String input,String raw,String beforeCursor,List<String> original){
+        String term=exactTechnicalTerm(input,raw);
+        if(term==null||term.equals(input)||original.isEmpty())return original;
+        ArrayList<String> result=new ArrayList<>(original);
+        boolean first=term.equals(result.get(0)) || (term.equals("Mac") && preferMac(input,beforeCursor));
+        result.removeIf(term::equals);
+        result.add(first?0:Math.min(1,result.size()),term);
+        return result;
+    }
     public static String canonical(String word) {
         String key=word.toLowerCase(Locale.ROOT);
         String known=exact.get(key);

@@ -7,7 +7,7 @@ import com.kazumaproject.markdownhelperkeyboard.setting_activity.backup.PrefEntr
 /** Extension of upstream's explicit settings backup. No learned words, counters, clipboard or model files. */
 object LabBackup {
     private val flags=setOf("enabled","core","realtime","candidateInk","autoLatin","mel","dict","typo",
-        "qwertyContextCorrection","qwertyContextOptIn","englishPredict","englishTypos","rawRomajiLiteral",
+        "qwertyContextCorrection","qwertyContextOptIn","exactTechnical","selectedTextTools","englishPredict","englishTypos","rawRomajiLiteral",
         "qpLongPressDigits","numStrip","personalRank","appRank","personalCorrection","adaptive","learnedNextWord","learn","stats",
         "clipAutoOrganize","size")
     private val ranges=mapOf("longPressMs" to 120..400,"zenzLeftContext" to 8..64,

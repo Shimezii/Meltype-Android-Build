@@ -219,6 +219,8 @@ object LabSettingsBinder {
 
     private fun bindAi(fragment: PreferenceFragmentCompat, ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
         val cat = addCategory(ctx, screen, "Lab AI・日英判定", -10, true)
+        addSwitch(ctx, cat, prefs, "selectedTextTools", "選択した文章の文字数・校正", true,
+            "入力欄で文章を選択すると文字数の確認ができます。校正して置換は汎用AIが利用可能な場合のみ表示します。")
         addSwitch(ctx, cat, prefs, "enabled", "Lab 拡張を使う", true)
         addSwitch(
             ctx, cat, prefs, "core", "Meltype Core（日英自動判定）", false,
@@ -261,8 +263,8 @@ object LabSettingsBinder {
         })
         cat.addPreference(Preference(ctx).apply {
             key = "lab_ui_local_text_actions"
-            title = "AI文章操作（汎用LLM）"
-            summary = "校正・文体変換・英訳・文章補完・プロンプト改善など11種"
+            title = "文章ツール（文字数・AI校正）"
+            summary = "文字数はモデル不要。AI校正・文体変換・英訳など11種は汎用AIを使用"
             isPersistent = false
             isIconSpaceReserved = false
             setOnPreferenceClickListener {
@@ -324,6 +326,8 @@ object LabSettingsBinder {
         addSwitch(ctx, conv, prefs, "autoLatin", "SSD などを入力中に英字で表示", true)
         addSwitch(ctx, conv, prefs, "mel", "Meltype の判定辞書から英字を提案", true)
         addSwitch(ctx, conv, prefs, "dict", "英語読み・単位・短縮候補", true)
+        addSwitch(ctx, conv, prefs, "exactTechnical", "登録済み固有名詞を上位に表示", true,
+            "読みが完全一致する英字の固有名詞を上位に確保。Macなど曖昧な語は近くのOS名を参考にし、自動確定はしません。")
         addSwitch(ctx, conv, prefs, "typo", "登録語のタイプミス補正", true)
         addSwitch(ctx, conv, prefs, "qwertyContextCorrection", "QWERTYの文脈誤入力補正（Nazuna）", true,
             "Nazuna・タイプミス補正が有効で直前文脈を利用できる場合のみ、1キーの打ち間違い候補を辞書とAIで評価します。")

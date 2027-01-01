@@ -263,6 +263,11 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
     }
     fun contextAccess()=fullAccess() || (contextOptInEligible && prefs.getBoolean("enabled",true) &&
         prefs.getBoolean("qwertyContextOptIn",false))
+    /** Explicit selected-text tools do not need opt-in to automatic surrounding-text inference. */
+    fun textToolsAllowed()=prefs.getBoolean("enabled",true) && prefs.getBoolean("selectedTextTools",true) &&
+        (fullAccess() || contextOptInEligible)
+    fun technicalContextNeeded(input:String)=contextAccess() && prefs.getBoolean("dict",true) &&
+        prefs.getBoolean("exactTechnical",true) && Words.technicalContextNeeded(input)
     /** Exact composition trace; optional inference-only mode never enables learning. */
     fun contextCorrectionRaw(input:String):String {
         if(!contextAccess() || !prefs.getBoolean("typo",true) ||
@@ -303,10 +308,10 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         return buildCandidates(input,base,trace.takeIf { it.first==input }?.second.orEmpty(),true,beforeCursor)
     }
 
-    /** Current composition only: no surrounding context, shortcuts, learning, metrics or worker requests. */
-    fun enrichStateless(input:String,base:List<Candidate>):List<Candidate>{
+    /** Current composition only; optional explicit read-only platform context. No shortcuts, learning, metrics or worker requests. */
+    fun enrichStateless(input:String,base:List<Candidate>,technicalContext:String=""):List<Candidate>{
         if(!statelessAllowed || !prefs.getBoolean("enabled",true) || input.isBlank() || input.length>48 || base.isEmpty())return base
-        return buildCandidates(input,base,readOnlyKeys.forInput(input),false,"")
+        return buildCandidates(input,base,readOnlyKeys.forInput(input),false,if(contextAccess())technicalContext else "")
     }
 
     private fun buildCandidates(input:String,base:List<Candidate>,traced:String,full:Boolean,beforeCursor:String):List<Candidate>{
@@ -367,7 +372,13 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val merged=CandidateGuard.mergeOrder(input,raw,normal.map { it.string },strongLab,weakLab)
             .plus(legacy.map { it.string }).distinct()
         val money=if(prefs.getBoolean("dict",true)) Units.moneyCandidate(input,prefs.getBoolean("typo",true)) else null
-        val ordered=if(money!=null) Units.rankMoney(input,beforeCursor,prefs.getBoolean("typo",true),merged) else merged
+        val technical=if(money==null && prefs.getBoolean("dict",true) && prefs.getBoolean("exactTechnical",true))
+            Words.exactTechnicalTerm(input,raw) else null
+        val ordered=when {
+            money!=null -> Units.rankMoney(input,if(full)beforeCursor else "",prefs.getBoolean("typo",true),merged)
+            technical!=null -> Words.rankTechnicalTerm(input,raw,beforeCursor,merged)
+            else -> merged
+        }
         val byExact=LinkedHashMap<String,Candidate>(base.size)
         for(c in base){
             val prev=byExact[c.string]
@@ -381,13 +392,17 @@ class Lab(private val context: Context, private val rewrite:(String,String)->Boo
         val displayOrder=if(contextAccess() && money==null && contextTop!=null && contextTop in ordered)
             listOf(contextTop)+ordered.filter { it!=contextTop } else ordered
         val candidates=displayOrder.map { word ->
-            byExact[word]?.takeUnless { word==money && (it.effectiveLength!=input.length || it.commitText!=word) }
+            byExact[word]?.takeUnless { (word==money || word==technical) && (it.effectiveLength!=input.length || it.commitText!=word) }
                 ?: Candidate(string=word,type=9,length=input.length.toUByte(),score=4000,yomi=input)
         }
         if(!full)return candidates
         // Preserve the explicit price/normal ordering even if old learned words rank higher.
-        if(money==null && contextTop!=null && candidates.firstOrNull()?.string==contextTop)
-            return listOf(candidates.first())+reorder(input,candidates.drop(1))
+        if(money==null && contextTop!=null && candidates.firstOrNull()?.string==contextTop){
+            val reserved=if(technical!=null) candidates.indexOfFirst { it.string==technical }.let { if(it in 0..2)it+1 else 1 } else 1
+            return candidates.take(reserved)+reorder(input,candidates.drop(reserved))
+        }
+        val technicalSlot=if(technical==null)-1 else candidates.indexOfFirst { it.string==technical }
+        if(technicalSlot in 0..1)return candidates.take(technicalSlot+1)+reorder(input,candidates.drop(technicalSlot+1))
         val priceSlot=if(money==null)-1 else candidates.indexOfFirst { it.string==money }
         return if(priceSlot in 0..1)
             candidates.take(priceSlot+1)+reorder(input,candidates.drop(priceSlot+1))
