@@ -141,6 +141,7 @@ object LabSettingsBinder {
         val name = fragment::class.java.simpleName
         hideNonQwertyPreferences(name, prefScreen)
         if (prefScreen.findPreference<Preference>(MARKER_KEY) != null) return
+        if (fragment.arguments?.getBoolean("legacy_search_result_mode",false) == true) return
         ensureMigrated(ctx)
         val prefs = ctx.getSharedPreferences("lab01", Context.MODE_PRIVATE)
         when (name) {
@@ -149,6 +150,136 @@ object LabSettingsBinder {
             "DictionaryPreferenceFragment" -> bindDictionary(ctx, prefScreen, prefs)
             "ClipboardShortcutPreferenceFragment" -> bindClipboard(fragment, ctx, prefScreen, prefs)
             "KeyboardDisplayPreferenceFragment" -> bindLayout(ctx, prefScreen, prefs)
+        }
+        // Search/deep-link destinations must remain visible. Only collapse static controls on
+        // normal visits, after the upstream fragment has configured its own visibility.
+        if (fragment.arguments?.isEmpty != false) simplifyUpstream(ctx, name, prefScreen)
+
+    }
+
+    private data class FoldState(var open:Boolean, var condition:Boolean)
+    private val foldStates = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Preference,FoldState>())
+
+    // Upstream can change conditional visibility after binding (e.g. Nazuna on resume).
+    // Keep that condition independent from the user's temporary expanded/collapsed view.
+    fun setConditionVisibility(pref: Preference, visible: Boolean) {
+        val state = foldStates[pref]
+        if (state == null) pref.isVisible = visible
+        else {
+            state.condition = visible
+            pref.isVisible = state.open && visible
+        }
+    }
+
+    /** Collapsing only changes visibility, never stored values or underlying click handlers. */
+    private fun foldRows(ctx: Context, cat: PreferenceCategory, key: String, title: String, rows: List<Preference>) {
+        if (rows.isEmpty() || cat.findPreference<Preference>(key) != null) return
+        val active = rows.filter { it.isVisible }
+        if (active.isEmpty()) return
+        var expanded = false
+        // Put the toggle immediately after all primary items, with its children after it.
+        val primary = categoryRows(cat).filter { it !in active }
+        val lastOrder = primary.map { it.order }.filter { it < Int.MAX_VALUE - 1024 }.maxOrNull() ?: 0
+        val foldOrder = lastOrder + 1
+        active.forEachIndexed { index, pref -> pref.order = foldOrder + index + 1 }
+        cat.addPreference(Preference(ctx).apply {
+            this.key = key
+            this.title = title
+            order = foldOrder
+            isPersistent = false
+            isIconSpaceReserved = false
+            summary = "${active.size} 項目を表示"
+            setOnPreferenceClickListener {
+                expanded = !expanded
+                active.forEach { pref ->
+                    val state = foldStates[pref] ?: return@forEach
+                    state.open = expanded
+                    pref.isVisible = expanded && state.condition
+                }
+                summary = if (expanded) "閉じる" else "${active.size} 項目を表示"
+                true
+            }
+        })
+        active.forEach { pref ->
+            foldStates[pref] = FoldState(open=false, condition=pref.isVisible)
+            pref.isVisible = false
+        }
+    }
+
+    private fun categoryRows(cat: PreferenceCategory): List<Preference> =
+        (0 until cat.preferenceCount).map { cat.getPreference(it) }
+
+    private fun simplifyUpstream(ctx: Context, name: String, screen: PreferenceScreen) {
+        val keys = when(name) {
+            "CandidateConversionPreferenceFragment" -> setOf(
+                "setting_route_optimization", "setting_route_conversion_engine",
+                "setting_route_canonical_settings_engine_candidates",
+                "setting_route_canonical_settings_engine_live",
+                "setting_route_canonical_settings_engine_prediction",
+                "setting_route_canonical_settings_engine_search",
+                "setting_route_canonical_settings_theme_text")
+            "KeyboardDisplayPreferenceFragment" -> setOf(
+                "setting_route_canonical_settings_common_candidates",
+                "setting_route_canonical_settings_common_editing",
+                "setting_route_canonical_settings_common_selection",
+                "setting_route_canonical_settings_common_size",
+                "setting_route_canonical_settings_theme_background",
+                "setting_route_canonical_settings_theme_corners",
+                "setting_route_canonical_settings_theme_effects",
+                "setting_route_canonical_settings_theme_text")
+            "NazunaPreferenceFragment" -> setOf("joint_ime_reranker_threads_preference",
+                "joint_ime_reranker_max_candidates_preference")
+            "ZenzPreferenceFragment" -> setOf("enable_zenz_right_context_preference",
+                "zenz_debounce_time_preference", "zenz_maximum_letter_count_preference",
+                "zenz_maximum_context_count_preference", "zenz_maximum_thread_count_preference")
+            else -> emptySet()
+        }
+        if (keys.isEmpty()) return
+        for (i in 0 until screen.preferenceCount) {
+            val cat = screen.getPreference(i) as? PreferenceCategory ?: continue
+            if (cat.key == MARKER_KEY) continue
+            val rows = categoryRows(cat).filter { it.key in keys }
+            if (rows.size >= 2) foldRows(ctx, cat, "lab_ui_upstream_details_$i", "詳細設定", rows)
+        }
+    }
+
+    private fun addGroupProfile(ctx: Context, cat: PreferenceCategory, prefs: SharedPreferences,
+                                key: String, title: String, keys: List<String>, description: String) {
+        val labels = arrayOf("オフ", "標準", "個別設定")
+        fun state() = SettingsGroup.state(keys) { prefs.getBoolean(it,true) }
+        fun currentSummary() = labels[state()] + "・" + description + if (state() == SettingsGroup.CUSTOM) "（詳細設定で調整）" else ""
+        cat.addPreference(Preference(ctx).apply {
+            this.key = key
+            this.title = title
+            isPersistent = false
+            isIconSpaceReserved = false
+            summary = currentSummary()
+            order = if (key == "lab_ui_english_group") -20 else -19
+            setOnPreferenceClickListener {
+                AlertDialog.Builder(ctx).setTitle(title)
+                    .setSingleChoiceItems(labels.copyOfRange(0,2), state().takeIf { it != SettingsGroup.CUSTOM } ?: -1) { dialog, choice ->
+                        val changes = SettingsGroup.updates(keys, choice)
+                        val editor = prefs.edit()
+                        changes.forEach { (k,v) -> editor.putBoolean(k,v) }
+                        editor.apply()
+                        changes.forEach { (k,v) -> cat.findPreference<SwitchPreferenceCompat>("lab_ui_$k")?.isChecked = v }
+                        summary = currentSummary()
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("キャンセル", null)
+                    .show()
+                true
+            }
+        })
+        // Update the derived state even if individual switches are used.
+        keys.forEach { k ->
+            cat.findPreference<SwitchPreferenceCompat>("lab_ui_$k")?.let { sw ->
+                sw.setOnPreferenceChangeListener { _, value ->
+                    prefs.edit().putBoolean(k,value as Boolean).apply()
+                    cat.findPreference<Preference>(key)?.summary = currentSummary()
+                    true
+                }
+            }
         }
     }
 
@@ -218,18 +349,30 @@ object LabSettingsBinder {
     }
 
     private fun bindAi(fragment: PreferenceFragmentCompat, ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
-        val cat = addCategory(ctx, screen, "Lab AI・日英判定", -10, true)
+        val cat = addCategory(ctx, screen, "文章ツール・日英判定", -10, true)
         addSwitch(ctx, cat, prefs, "selectedTextTools", "選択した文章の文字数・校正", true,
             "入力欄で文章を選択すると文字数の確認ができます。校正して置換は汎用AIが利用可能な場合のみ表示します。")
-        addSwitch(ctx, cat, prefs, "enabled", "Lab 拡張を使う", true)
-        addSwitch(
-            ctx, cat, prefs, "core", "Meltype Core（日英自動判定）", false,
-            "オンの場合、未確定の日本語と英語を自動判定します。"
-        )
-        addSwitch(
-            ctx, cat, prefs, "realtime", "日英の判定を入力欄に反映", true,
-            "オフにすると候補表示のみになります。"
-        )
+        val modes = arrayOf("オフ", "候補表示のみ", "入力欄にも反映")
+        fun coreMode() = SettingsGroup.coreMode(prefs.getBoolean("core",false),prefs.getBoolean("realtime",true))
+        cat.addPreference(Preference(ctx).apply {
+            key = "lab_ui_core_mode"
+            title = "日英自動判定（Meltype）"
+            summary = modes[coreMode()]
+            isPersistent = false
+            isIconSpaceReserved = false
+            setOnPreferenceClickListener {
+                AlertDialog.Builder(ctx).setTitle(title)
+                    .setSingleChoiceItems(modes,coreMode()) { dialog, choice ->
+                        val editor = prefs.edit()
+                        SettingsGroup.coreUpdates(choice).forEach { (k,v) -> editor.putBoolean(k,v) }
+                        editor.apply()
+                        summary = modes[coreMode()]
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("キャンセル",null).show()
+                true
+            }
+        })
         cat.addPreference(Preference(ctx).apply {
             key = "lab_ui_nazuna_guide"
             title = "Nazuna 大型モデルの使い方"
@@ -275,10 +418,13 @@ object LabSettingsBinder {
                 true
             }
         })
+        addSwitch(ctx, cat, prefs, "enabled", "Lab 拡張を使う", true)
         addSlider(
             ctx, cat, prefs, "zenzLeftContext", "Zenzの直前文脈（文字）", 8, 64, 32,
             "入力中の読みを除く直前文脈を端末内で参照します。"
         )
+        val details = setOf("lab_ui_enabled","lab_ui_nazuna_guide","lab_ui_zenzLeftContext")
+        foldRows(ctx,cat,"lab_ui_ai_details","AIの詳細設定",categoryRows(cat).filter { it.key in details })
     }
 
     private fun showPromptBuilder(ctx: Context) {
@@ -318,7 +464,7 @@ object LabSettingsBinder {
     }
 
     private fun bindConversionAndLearning(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
-        val conv = addCategory(ctx, screen, "Lab 変換・入力補助", -10, true)
+        val conv = addCategory(ctx, screen, "変換・入力補助", -10, true)
         addSwitch(
             ctx, conv, prefs, "candidateInk", "候補を文字種別に色分け", true,
             "青：英字　紫：日英混在　オレンジ：読み訂正。"
@@ -369,7 +515,14 @@ object LabSettingsBinder {
             addSwitch(ctx, conv, upstream, "reconversion_preference", "確定済み文字の再変換", false)
         if(screen.findPreference<Preference>("undo_enable_preference")==null)
             addSwitch(ctx, conv, upstream, "undo_enable_preference", "入力操作の取り消し", true)
-        val learn = addCategory(ctx, screen, "Lab 個人学習", -9, false)
+        val detailedKeys = setOf("candidateInk","autoLatin","mel","dict","exactTechnical","typo",
+            "qwertyContextCorrection","englishPredict","englishTypos","rawRomajiLiteral","longPressMs",
+            "qpLongPressDigits","numStrip","detector_status").map { "lab_ui_$it" }.toSet()
+        val detailRows = categoryRows(conv).filter { it.key in detailedKeys }
+        addGroupProfile(ctx,conv,prefs,"lab_ui_english_group","英語・固有名詞の変換",SettingsGroup.ENGLISH,"辞書・英単語補完")
+        addGroupProfile(ctx,conv,prefs,"lab_ui_correction_group","誤入力補正",SettingsGroup.CORRECTION,"タイプミス・文脈補正")
+        foldRows(ctx,conv,"lab_ui_conversion_details","変換・キー操作の詳細設定",detailRows)
+        val learn = addCategory(ctx, screen, "個人学習", -9, false)
         addSwitch(
             ctx, learn, prefs, "personalRank", "選んだ候補を学習して順位を改善", true,
             "端末内にハッシュと選択回数を保存。パスワード欄・学習無効時は除外します。"
@@ -406,6 +559,8 @@ object LabSettingsBinder {
                 true
             }
         })
+        foldRows(ctx,learn,"lab_ui_learning_details","学習の詳細・リセット",
+            categoryRows(learn).filter { it.key != "lab_ui_personalRank" })
     }
 
     private fun bindDictionary(ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
@@ -464,7 +619,7 @@ object LabSettingsBinder {
     private fun bindClipboard(fragment: PreferenceFragmentCompat, ctx: Context, screen: PreferenceScreen, prefs: SharedPreferences) {
         val cat = addCategory(ctx, screen, "Lab クリップボード整理", -10, true)
         val upstream = PreferenceManager.getDefaultSharedPreferences(ctx)
-        addSwitch(
+        if (screen.findPreference<Preference>("clipboard_history_preference") == null) addSwitch(
             ctx, cat, upstream, "clipboard_history_preference", "クリップボード履歴を有効にする", false,
             "クリップボード画面上部のトグル行を廃止したため、履歴のON/OFFはここから切り替えます。"
         )

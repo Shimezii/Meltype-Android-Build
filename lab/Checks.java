@@ -58,6 +58,24 @@ public class Checks {
     }
     public static void main(String[] args) throws Exception{
         latestQueueChecks();
+        var profileFlags = new java.util.HashMap<String,Boolean>();
+        assert SettingsGroup.state(SettingsGroup.ENGLISH,k->profileFlags.getOrDefault(k,true))==SettingsGroup.STANDARD;
+        profileFlags.put("exactTechnical",false);
+        assert SettingsGroup.state(SettingsGroup.ENGLISH,k->profileFlags.getOrDefault(k,true))==SettingsGroup.CUSTOM;
+        assert profileFlags.size()==1;
+        assert SettingsGroup.updates(SettingsGroup.ENGLISH,SettingsGroup.CUSTOM).isEmpty();
+        profileFlags.putAll(SettingsGroup.updates(SettingsGroup.ENGLISH,SettingsGroup.OFF));
+        assert SettingsGroup.state(SettingsGroup.ENGLISH,k->profileFlags.getOrDefault(k,true))==SettingsGroup.OFF;
+        assert !profileFlags.containsKey("qwertyContextOptIn") && !profileFlags.containsKey("typo");
+        profileFlags.putAll(SettingsGroup.updates(SettingsGroup.ENGLISH,SettingsGroup.STANDARD));
+        assert SettingsGroup.state(SettingsGroup.ENGLISH,k->profileFlags.getOrDefault(k,true))==SettingsGroup.STANDARD;
+        var coreProfile=new java.util.HashMap<>(java.util.Map.of("core",true,"realtime",true));
+        coreProfile.putAll(SettingsGroup.coreUpdates(0));
+        assert !coreProfile.get("core") && coreProfile.get("realtime");
+        coreProfile.putAll(SettingsGroup.coreUpdates(1));
+        assert SettingsGroup.coreMode(coreProfile.get("core"),coreProfile.get("realtime"))==1;
+        assert SettingsGroup.updates(SettingsGroup.CORRECTION,SettingsGroup.OFF).size()==3;
+
         var macBase=java.util.List.of("マック","まっく","待っく");
         assert Words.suggest("まっく","makku","",true,true,false).contains("Mac");
         assert "Mac".equals(Words.exactTechnicalTerm("まっく","makku"));

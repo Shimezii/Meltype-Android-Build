@@ -38,7 +38,7 @@ for name in ['ClipboardClassifier.java','ClipboardGroups.kt','ClipboardOrganizer
 
 target = main/'java/lab/sumire'
 target.mkdir(parents=True,exist_ok=True)
-for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','LatestWorkQueue.java','QwertyEdits.java','TextActions.java','TextMeasure.java','LocalTextDialog.kt','ClipboardSearch.java','ClipboardSearchDialog.kt','LabBackup.kt','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
+for name in ['Words.java','TechnicalVocabulary.java','RetryBackoff.java','LatestWorkQueue.java','QwertyEdits.java','TextActions.java','TextMeasure.java','LocalTextDialog.kt','ClipboardSearch.java','ClipboardSearchDialog.kt','LabBackup.kt','ReadingIndex.java','RawKeys.java','EditorPolicy.java','EnglishIndex.java','Ranker.java','AdaptiveLexicon.java','CandidateInk.java','CandidateGuard.java','PromptTemplates.java','KeyUsage.java','NumberStrip.java','MixedWords.java','RomajiShape.java','BottomInsetPolicy.java','LabSettingsMigration.java','SettingsGroup.java','LabSettingsBinder.kt','LabStatsFragment.kt','LabMetrics.kt','LocalPrediction.kt','PreferenceMemory.kt','Units.java','Live.java','CoreWorker.kt','Lab.kt','Detector.kt','LabActivity.kt']:
     copy(src/name,target)
 adapter=package/'ime_service/adapters/SuggestionAdapter.kt'
 keyinfo=root/'core/src/main/java/com/kazumaproject/core/domain/qwerty/QWERTYKeyInfo.kt'
@@ -75,12 +75,62 @@ replace(app_pref,'        return backup.shortcutIds','''        if (labUpdates !
 main_act = package/'setting_activity/MainActivity.kt'
 setting_home = package/'setting_activity/ui/setting/SettingHomeFragment.kt'
 async_pref = package/'setting_activity/ui/setting/AsyncPreferenceFragment.kt'
+# Folded UI rows must remain folded when upstream updates conditional visibility.
+fold_category = package/'setting_activity/ui/setting/CollapsiblePreferenceCategory.kt'
+replace(fold_category, '    set(value) { isVisible = value }',
+        '    set(value) { lab.sumire.LabSettingsBinder.setConditionVisibility(this, value) }')
+
 setting_dest = package/'setting_activity/ui/setting/SettingDestination.kt'
 nav_xml = main/'res/navigation/mobile_navigation.xml'
 ja_rel_strings = main/'res/values-ja/release_notes_strings.xml'
 
 after(main_act, 'super.onCreate(savedInstanceState)', '        lab.sumire.LabSettingsBinder.ensureMigrated(applicationContext)')
 after(setting_home, '        renderGboardCategoryRows()', '        lab.sumire.LabSettingsBinder.attachHomeQuickTools(requireContext(), binding.settingHomeContent)')
+# Compact home: retain every route, move less-used destinations behind an expandable row.
+replace(setting_home, """        SettingDestinations.homeCategories(requireContext()).forEach { destination ->
+            list.addView(createGboardCategoryRow(destination))
+        }""", """        val routes = SettingDestinations.homeCategories(requireContext())
+        val secondaryKeys = setOf("setting_route_voice_input", "settings_home_external",
+            "setting_route_advanced", "setting_route_app_info")
+        routes.filterNot { it.key in secondaryKeys }.forEach { destination ->
+            val label = when (destination.key) {
+                "settings_home_input_flick" -> "入力・キー操作"
+                "setting_route_keyboard_display" -> "見た目・サイズ"
+                "setting_route_candidate_conversion" -> "変換・予測・学習"
+                "setting_route_ai_conversion" -> "AI・文章ツール"
+                "setting_route_dictionary" -> "辞書・短縮入力"
+                else -> destination.title
+            }
+            list.addView(createGboardCategoryRow(destination.copy(title = label)))
+        }
+        val secondary = routes.filter { it.key in secondaryKeys }
+        if (secondary.isNotEmpty()) {
+            val details = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+                secondary.forEach { addView(createGboardCategoryRow(it)) }
+            }
+            val toggle = TextView(requireContext()).apply {
+                text = "その他の設定"
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(56)
+                setPadding(dp(20), dp(12), dp(20), dp(12))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(resolveColor(MaterialR.attr.colorOnSurface))
+                isClickable = true
+                isFocusable = true
+                val value = TypedValue()
+                if (context.theme.resolveAttribute(android.R.attr.selectableItemBackground, value, true))
+                    setBackgroundResource(value.resourceId)
+                setOnClickListener {
+                    details.isVisible = !details.isVisible
+                    text = if (details.isVisible) "その他の設定を閉じる" else "その他の設定"
+                }
+            }
+            list.addView(toggle)
+            list.addView(details)
+        }""")
+
 after(setting_home, '        binding.settingHomeKeyboardList.setOnClickListener { navigateSafely(R.id.keyboardSelectionFragment) }',
       '        binding.settingHomeKeyboardList.visibility = View.GONE')
 after(async_pref, 'onPreferencesReady(savedInstanceState, rootKey)', '            lab.sumire.LabSettingsBinder.attach(this, preferenceScreen)')
